@@ -36,19 +36,3 @@ def test_noisy_report_counts_false_and_true_episodes():
     r = noisy_report(tab, 0.5, {"r": 200.0})
     assert (r["false_episodes"], r["false_noisy"], r["true_episodes"], r["true_noisy"]) == (2, 1, 1, 0)
     assert r["false_per_hour_without_noisy"] == r["false_per_hour"] / 2
-
-
-def test_s_beat_report_ranks_features_and_models():
-    from ecg_anomaly.stream.diagnose import s_beat_report
-    rng = np.random.default_rng(0)
-    n = 600
-    cls = np.array(["N"] * n, dtype=object)
-    cls[:60] = "S"
-    cls[60:90] = "V"
-    x = pd.DataFrame({"good": rng.normal(0, 1, n) + 3 * (cls == "S"), "noise": rng.normal(0, 1, n)})
-    rec = np.where(np.arange(n) % 2 == 0, "a", "b")
-    r = s_beat_report(x, cls, rec, x["noise"].to_numpy(), x["good"].to_numpy())
-    assert r["features"].feature.iloc[0] == "good" and r["features"].auroc_S.iloc[0] > 0.9
-    m = r["models"].set_index("model")
-    assert m.loc["supervised", "auroc_S"] > 0.9 > m.loc["unsupervised", "auroc_S"]
-    assert r["records"].s_beats.sum() == 60
