@@ -129,3 +129,34 @@ def paired_patient_bootstrap(df: pd.DataFrame, col_a: str, col_b: str, n_boot: i
         out[f"d_{k}_hi"] = float(np.percentile(v, 97.5)) if len(v) else np.nan
         out[f"p_better_{k}"] = float((v > 0).mean()) if len(v) else np.nan
     return out
+
+
+def paired_sens_bootstrap(df: pd.DataFrame, col_a: str, col_b: str, durations: dict,
+                          targets=(30, 100), n_boot: int = 500, seed: int = 0) -> dict:
+    """``sens(col_b) - sens(col_a)`` at a fixed number of false alarms per hour (all anomalies
+    and S), 95 % CI, resampling the same patients for both scorers; plus the share of resamples
+    in which ``col_b`` is better."""
+    rng = np.random.default_rng(seed)
+    groups = {r: (g["cls"].to_numpy(), g[col_a].to_numpy(), g[col_b].to_numpy(),
+                  durations[r] / 3600.0) for r, g in df.groupby("record")}
+    names = list(groups)
+    d = {f"{k}@{t}": [] for t in targets for k in ("sens", "sensS")}
+    for _ in range(n_boot):
+        pick = [groups[names[i]] for i in rng.choice(len(names), size=len(names), replace=True)]
+        cls = np.concatenate([p[0] for p in pick])
+        a = np.concatenate([p[1] for p in pick])
+        b = np.concatenate([p[2] for p in pick])
+        hours = sum(p[3] for p in pick)
+        for t in targets:
+            ra, rb = sens_at_fp_rate(cls, a, hours, t), sens_at_fp_rate(cls, b, hours, t)
+            d[f"sens@{t}"].append(rb["sens_anomaly"] - ra["sens_anomaly"])
+            d[f"sensS@{t}"].append(rb["sens_S"] - ra["sens_S"])
+    out = {}
+    for k, v in d.items():
+        v = np.asarray(v, dtype=float)
+        v = v[~np.isnan(v)]
+        out[f"d_{k}"] = float(v.mean()) if len(v) else np.nan
+        out[f"d_{k}_lo"] = float(np.percentile(v, 2.5)) if len(v) else np.nan
+        out[f"d_{k}_hi"] = float(np.percentile(v, 97.5)) if len(v) else np.nan
+        out[f"p_better_{k}"] = float((v > 0).mean()) if len(v) else np.nan
+    return out
