@@ -17,7 +17,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 
 from ecg_anomaly.features import load_dataset
 from ecg_anomaly.stream.af import rr_windows

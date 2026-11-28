@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from ..preprocessing import preprocess
 
@@ -22,7 +24,9 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
     ax.plot(t, y, color="#2b2b2b", lw=0.8)
     for _, e in result.episodes.iterrows():
         if e.end >= t[0] and e.start <= t[-1]:
-            ax.axvspan(e.start - 0.15, e.end + 0.15, color="#e08a2c", alpha=0.28, lw=0)
+            noisy = bool(e.get("noisy", False))
+            ax.axvspan(e.start - 0.15, e.end + 0.15, color="#8c8c8c" if noisy else "#e08a2c",
+                       alpha=0.30 if noisy else 0.28, lw=0)
     if result.af_episodes is not None:                # irregular rhythm: blue strip at the bottom
         for _, e in result.af_episodes.iterrows():
             if e.end >= t[0] and e.start <= t[-1]:
@@ -32,17 +36,68 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
     if len(inside):
         idx = np.clip((inside["sample"].to_numpy() - a), 0, len(y) - 1)
         ax.plot(inside["time_s"], y[idx], "v", color="#c0392b", ms=6, label="alarmed beat")
+    ptp = float(np.ptp(y)) or 1.0
+    ax.set_ylim(y.min() - 0.22 * ptp, y.max() + 0.08 * ptp)       # room for the strip and the letters
     if ann_samples is not None:
         m = (ann_samples >= a) & (ann_samples < b)
-        ymin = y.min() - 0.12 * np.ptp(y)
         for s, c in zip(np.asarray(ann_samples)[m], np.asarray(ann_symbols)[m]):
-            ax.text(s / fs, ymin, str(c), ha="center", va="top", fontsize=8,
-                    color="#8a1f1f" if c not in "NLRej" else "#777")
+            # reference class letters sit just above the blue strip, inside the plot (not on the ticks)
+            ax.text(s / fs, 0.075, str(c), transform=ax.get_xaxis_transform(), ha="center",
+                    va="bottom", fontsize=8, color="#8a1f1f" if c not in "NLRej" else "#777")
     ax.set_xlim(t[0], t[-1])
     ax.set_xlabel("time [s]")
     ax.set_ylabel("filtered ECG")
     ax.spines[["top", "right"]].set_visible(False)
+    shown = [e for _, e in result.episodes.iterrows() if e.end >= t[0] and e.start <= t[-1]]
+    handles = []
+    if any(not bool(e.get("noisy", False)) for e in shown):
+        handles.append(Patch(color="#e08a2c", alpha=0.28, label="alarm episode"))
+    if any(bool(e.get("noisy", False)) for e in shown):
+        handles.append(Patch(color="#8c8c8c", alpha=0.30, label="alarm in a noisy stretch (check the signal)"))
+    if result.af_episodes is not None and ((result.af_episodes.end >= t[0]) & (result.af_episodes.start <= t[-1])).any():
+        handles.append(Patch(color="#3b6fb6", alpha=0.85, label="irregular rhythm"))
     if len(inside):
-        ax.legend(frameon=False, loc="upper right")
+        handles.append(Line2D([], [], marker="v", ls="", color="#c0392b", label="alarmed beat"))
+    # legend below the plot: it never hides the trace
+    if handles:
+        ax.legend(handles=handles, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2),
+                  ncol=len(handles), fontsize=8, handlelength=1.2, columnspacing=1.2)
     fig.tight_layout()
+    return fig
+
+
+def plot_overview(result, duration_s: float):
+    """Whole recording at a glance: alarm episodes per time bin (grey = in a noisy stretch) and the
+    irregular-rhythm intervals. Shows where to look in a long recording. The bin is 1 minute for
+    recordings up to 2 hours and grows so that there are at most about 120 bins."""
+    total_min = duration_s / 60.0
+    bin_min = max(1, int(np.ceil(total_min / 120.0)))
+    n_bins = max(int(np.ceil(total_min / bin_min)), 1)
+    ep = result.episodes
+    mid = ((ep.start + ep.end) / 2 / 60 / bin_min).astype(int).clip(0, n_bins - 1).to_numpy() if len(ep) else np.array([], int)
+    noisy = ep.noisy.to_numpy(dtype=bool) if len(ep) else np.array([], bool)
+    clean = np.bincount(mid[~noisy], minlength=n_bins)
+    noisy_c = np.bincount(mid[noisy], minlength=n_bins)
+    x = np.arange(n_bins) * bin_min
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(11, 3.4), sharex=True,
+                                 gridspec_kw={"height_ratios": [4, 1], "hspace": 0.12})
+    a1.bar(x, clean, width=0.9 * bin_min, align="edge", color="#e08a2c", label="alarm episodes")
+    a1.bar(x, noisy_c, width=0.9 * bin_min, align="edge", bottom=clean, color="#8c8c8c",
+           label="in a noisy stretch")
+    a1.set_ylabel("episodes / min" if bin_min == 1 else f"episodes / {bin_min} min")
+    a1.yaxis.get_major_locator().set_params(integer=True)
+    handles, labels = a1.get_legend_handles_labels()
+    keep = [i for i, lab in enumerate(labels) if lab != "in a noisy stretch" or noisy_c.any()]
+    a1.legend([handles[i] for i in keep], [labels[i] for i in keep], frameon=False,
+              loc="upper right", fontsize=8)
+    if result.af_episodes is not None:
+        for _, e in result.af_episodes.iterrows():
+            a2.axvspan(e.start / 60, e.end / 60, color="#3b6fb6", alpha=0.85, lw=0)
+    a2.set_yticks([])
+    a2.set_ylabel("irregular\nrhythm", rotation=0, ha="right", va="center", fontsize=8)
+    a2.set_xlabel("time [min]")
+    a2.set_xlim(0, n_bins * bin_min)
+    for a in (a1, a2):
+        a.spines[["top", "right"]].set_visible(False)
+    fig.subplots_adjust(left=0.1, right=0.99, top=0.96, bottom=0.17)
     return fig

@@ -1,4 +1,3 @@
-import numpy as np
 from synth_table import synthetic_table
 
 from ecg_anomaly.features import ALL_FEATURES

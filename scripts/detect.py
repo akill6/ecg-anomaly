@@ -13,11 +13,10 @@ from pathlib import Path
 
 import matplotlib
 import numpy as np
-import pandas as pd
 
 matplotlib.use("Agg")
 from ecg_anomaly.data import load_record
-from ecg_anomaly.demo import analyze, annotate, evaluate_annotated, fit_detector, plot_alarms
+from ecg_anomaly.demo import analyze, annotate, evaluate_annotated, fit_detector, plot_alarms, plot_overview
 from ecg_anomaly.features import TRANSFORMS, load_dataset
 
 
@@ -70,15 +69,18 @@ def main() -> None:
         print(f"\nagainst the annotations: {m['detected']} of {m['episodes']} anomaly episodes found "
               f"({m['sens_episode']:.0%}), false alarm episodes {m['false_episodes_per_hour']:.1f} per hour")
     start = 0.0
-    if res.table.alarm.any():
-        t = res.table.time_s[res.table.alarm].to_numpy()
-        win = np.floor(t / 30).astype(int)
+    ep = res.episodes
+    pick = ep[~ep.noisy] if len(ep) and (~ep.noisy).any() else ep    # a window with real alarms, not noise
+    if len(pick):
+        win = np.floor(pick.start.to_numpy() / 30).astype(int)
         start = float(np.bincount(win).argmax() * 30)
     fig = plot_alarms(signal, fs, res, start, 30,
                       None if rec is None else rec.ann_samples,
                       None if rec is None else rec.ann_symbols)
     fig.savefig(out / f"{name}.png", dpi=150)
-    print(f"\nSaved to {out}/ ({name}_episodes.csv, {name}.png)")
+    plot_overview(res, len(signal) / fs).savefig(out / f"{name}_overview.png", dpi=150)
+    print(f"\nSaved to {out}/ ({name}_episodes.csv, {name}.png = the 30 s with most alarms, "
+          f"{name}_overview.png = the whole recording)")
 
 
 if __name__ == "__main__":

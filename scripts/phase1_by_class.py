@@ -11,7 +11,6 @@ is losing the beats we care about most.
 import argparse
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from ecg_anomaly.beats import detect_rpeaks, matched_flags

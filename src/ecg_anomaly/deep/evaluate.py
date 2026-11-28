@@ -19,8 +19,8 @@ import pandas as pd
 from ..evaluation.experiment import fit_score, make_variants
 from ..evaluation.metrics import auc_scores, sens_at_fp_rate
 from ..evaluation.selection import make_folds
-from .autoencoder import fit_autoencoder, reconstruct, score_autoencoder
-from .data import beat_error, build_inputs, split_records
+from .autoencoder import fit_autoencoder, score_autoencoder
+from .data import build_inputs, split_records
 from .pca import PCAScorer
 
 
