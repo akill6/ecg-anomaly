@@ -1,14 +1,13 @@
-"""What a reader of the recording should look at: findings, quality, and a provisional verdict.
+"""What a reader of the recording should look at: findings, quality, and a verdict.
 
 Built only from the output of ``analyze`` (alarm episodes, irregular-rhythm intervals, noisy flag),
 no new model. A *finding* is either a cluster of alarm episodes ("atypical beats") or an interval of
 irregular rhythm. Findings are ranked by the strength of their own evidence and the two kinds are
 interleaved, so the strongest of each kind comes first.
 
-The verdict ("review" / "none") is a rule with PROVISIONAL thresholds (see ``VerdictRule``). It is
-a hint for a specialist, not a diagnosis; "none" does not mean healthy (the method misses many S
-beats). The thresholds must be calibrated on development data before they are trusted
-(``scripts/phase19_verdict.py``).
+The verdict ("review" / "none") is a rule (see ``VerdictRule``) calibrated on MIT-BIH DS1 and checked on
+LTDB, AFDB and NSRDB (``scripts/phase19_verdict.py``, ``scripts/phase20_irregular.py``). It is a hint for a
+specialist, not a diagnosis; "none" does not mean healthy (the method misses many S beats).
 """
 
 from __future__ import annotations
@@ -21,10 +20,11 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class VerdictRule:
-    """Provisional thresholds of the verdict. ``review`` if ANY of them is exceeded."""
+    """Thresholds of the verdict. ``review`` if a cluster or the irregular rhythm exceeds its threshold."""
     cluster_gap_s: float = 30.0       # alarm episodes closer than this form one cluster
     cluster_beats: int = 5            # a cluster with at least this many alarmed beats is notable
-    rate_per_hour: float = 20.0       # alarm episodes (not noisy) per hour; the false-alarm target is 10
+    rate_per_hour: float = 20.0       # alarm episodes (not noisy) per hour above which a note is shown
+    rate_decides: bool = False        # True: this rate alone also gives "review" (it fired on almost everything)
     irregular_share: float = 0.20     # share of the recording with irregular rhythm
     irregular_min_s: float = 30.0     # shorter irregular intervals are not listed
     noisy_share: float = 0.10         # share of noisy beats that is worth a warning
@@ -91,7 +91,7 @@ def heart_rate(table: pd.DataFrame) -> dict:
 
 
 def summarize(res, rule: VerdictRule = VerdictRule(), max_findings: int = 8) -> Summary:
-    """Findings, statistics and the provisional verdict of one ``Analysis``."""
+    """Findings, statistics and the verdict of one ``Analysis``."""
     hours = res.hours
     dur = hours * 3600.0
     ep = res.episodes
@@ -135,7 +135,7 @@ def summarize(res, rule: VerdictRule = VerdictRule(), max_findings: int = 8) -> 
     irr_share = irr_s / dur if dur else 0.0
     top = max((c["beats"] for c in clusters(clean, rule.cluster_gap_s)), default=0) if len(clean) else 0
     reasons: list[str] = []
-    if rate > rule.rate_per_hour:
+    if rule.rate_decides and rate > rule.rate_per_hour:
         reasons.append(f"Many alarm episodes: {len(clean)} ({rate:.0f} per hour)")
     if top >= rule.cluster_beats:
         best = atyp[0] if atyp else None
@@ -146,6 +146,8 @@ def summarize(res, rule: VerdictRule = VerdictRule(), max_findings: int = 8) -> 
     level = "review" if reasons else "none"
     if not reasons:
         reasons.append("No clusters of atypical beats and no long irregular rhythm found")
+    if not rule.rate_decides and rate > rule.rate_per_hour:      # information only, it does not change the verdict
+        reasons.append(f"Note: {len(clean)} alarm episodes ({rate:.0f} per hour), not part of the verdict")
     if noisy_share >= rule.noisy_share:
         reasons.append(f"Noisy signal: {noisy_share:.0%} of beats are in noisy stretches, "
                        "alarms there are less reliable")

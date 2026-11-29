@@ -41,6 +41,7 @@ st.markdown("""
 .banner{border:1px solid #dfe3ea;border-left:6px solid var(--c);border-radius:12px;padding:14px 18px;margin-bottom:8px}
 .banner h3{margin:0 0 4px 0;color:var(--t)}
 .banner ul{margin:4px 0 0 0;padding-left:20px}
+.banner li.n{color:#6b7385;font-size:0.92rem}
 .note{font-size:0.85rem;color:#5b6475}
 </style>
 """, unsafe_allow_html=True)
@@ -134,7 +135,7 @@ s = summ.stats
 review = summ.level == "review"
 color, tone = ("#d97a0b", "#8a4a07") if review else ("#2f7d54", "#1f6b43")
 title = "Review recommended" if review else "No notable findings"
-items = "".join(f"<li>{r}</li>" for r in summ.reasons)
+items = "".join(f'<li class="n">{r}</li>' if r.startswith("Note:") else f"<li>{r}</li>" for r in summ.reasons)
 st.markdown(f'<div class="banner" style="--c:{color};--t:{tone}"><h3>{title}</h3><ul>{items}</ul></div>',
             unsafe_allow_html=True)
 hr = "" if s["hr_median"] != s["hr_median"] else f" · heart rate median {s['hr_median']:.0f} bpm"
@@ -144,7 +145,8 @@ st.markdown(f'<p class="note"><b>Settings used:</b> {settings}</p>', unsafe_allo
 st.markdown('<p class="note">Findings are hints for a specialist, not a diagnosis. The method learns '
             "without labels and misses many supraventricular beats: “nothing found” does not mean "
             "“healthy”. Irregular rhythm is not always atrial fibrillation: frequent premature beats "
-            "also cause it. The rule behind the verdict is provisional.</p>", unsafe_allow_html=True)
+            "also cause it. The verdict rule was checked on a limited number of public recordings: it can "
+            "miss findings or flag normal ones.</p>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- findings and viewer
 n_f = len(summ.findings)

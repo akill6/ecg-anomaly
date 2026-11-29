@@ -48,6 +48,11 @@ def test_cluster_and_irregular_trigger_review_and_interleave():
     assert any("Irregular" in r for r in s.reasons) or any("Clusters" in r for r in s.reasons)
 
 
+def test_four_beats_is_below_the_cluster_threshold():
+    s = summarize(_analysis([[100, 110, 4, .9, False]]))
+    assert s.level == "none" and s.findings == []
+
+
 def test_noisy_alarms_are_not_findings_but_noise_is_reported():
     eps = [[100, 130, 20, .9, True]]
     s = summarize(_analysis(eps, noisy=0.3))
@@ -55,9 +60,15 @@ def test_noisy_alarms_are_not_findings_but_noise_is_reported():
     assert any("Noisy signal" in r for r in s.reasons)
 
 
-def test_high_rate_triggers_review():
+def test_high_rate_is_a_note_not_a_verdict():
+    eps = [[i * 100.0, i * 100.0, 1, .6, False] for i in range(30)]        # scattered single alarms, no cluster
+    s = summarize(_analysis(eps, hours=1.0))
+    assert s.level == "none" and any(r.startswith("Note:") and "alarm episodes" in r for r in s.reasons)
+
+
+def test_high_rate_can_decide_if_asked():
     eps = [[i * 100.0, i * 100.0, 1, .6, False] for i in range(30)]
-    s = summarize(_analysis(eps, hours=1.0), VerdictRule(rate_per_hour=20))
+    s = summarize(_analysis(eps, hours=1.0), VerdictRule(rate_decides=True))
     assert s.level == "review" and "Many alarm episodes" in s.reasons[0]
 
 

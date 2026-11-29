@@ -92,7 +92,10 @@ def main() -> None:
                 step(f"{label}: no error box", n == 0, f"{n} error boxes" if n else "")
 
             def shot(name: str) -> None:
-                page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
+                try:
+                    page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
+                except OSError as e:                         # e.g. the old picture is open in a viewer
+                    print(f"      (screenshot {name} not saved: {e})")
 
             page.goto(url)
             page.get_by_text("Find atypical beats in a long ECG").wait_for()
@@ -129,10 +132,29 @@ def main() -> None:
             no_exception("window sizes")
             shot("3_after_clicks")
 
-            page.get_by_text("Advanced settings").click()
+            def settle() -> None:                              # wait until Streamlit has finished rerunning
+                page.wait_for_timeout(500)
+                try:
+                    page.locator('[data-testid="stStatusWidget"]').wait_for(state="detached", timeout=60_000)
+                except Exception:
+                    pass
+                page.wait_for_timeout(500)
+
+            settle()
             side = page.locator('[data-testid="stSidebar"]')
-            side.get_by_role("combobox").first.click()
-            page.get_by_role("option", name="DWT Haar").click()
+            if not side.get_by_text("Sampling rate").is_visible():
+                page.get_by_text("Advanced settings").click()
+            side.get_by_text("Sampling rate").wait_for()
+            for attempt in range(4):                           # the list sometimes does not open on the first click
+                settle()
+                side.get_by_role("combobox").first.click()
+                try:
+                    page.get_by_role("option", name="DWT Haar").click(timeout=8000)
+                    break
+                except Exception:
+                    page.keyboard.press("Escape")
+            else:
+                raise RuntimeError("the Method list never offered DWT Haar (4 attempts)")
             page.get_by_text("Method: DWT Haar").first.wait_for()
             step("changing the method updates the settings line", True)
             no_exception("method change")
