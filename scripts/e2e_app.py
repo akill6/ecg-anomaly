@@ -84,7 +84,8 @@ def main() -> None:
             page = br.new_context(accept_downloads=True, viewport={"width": 1500, "height": 1000}).new_page()
             console: list[str] = []
             page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
-            page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)
+            page.on("console", lambda m: console.append(f"{m.text} [{m.location.get('url', '')}]")
+                    if m.type == "error" else None)
             page.set_default_timeout(120_000)
 
             def no_exception(label: str) -> None:
@@ -97,6 +98,16 @@ def main() -> None:
                 except OSError as e:                         # e.g. the old picture is open in a viewer
                     print(f"      (screenshot {name} not saved: {e})")
 
+            def pictures_shown(label: str) -> None:            # every chart on the page really loaded
+                js = "() => [...document.images].filter(i => i.src.includes('/media/'))" \
+                     ".map(i => i.complete && i.naturalWidth > 0)"
+                for _ in range(40):
+                    state = page.evaluate(js)
+                    if state and all(state):
+                        break
+                    page.wait_for_timeout(500)
+                step(f"{label}: charts are shown", bool(state) and all(state), f"{sum(state)} of {len(state)}")
+
             page.goto(url)
             page.get_by_text("Find atypical beats in a long ECG").wait_for()
             step("start screen", True)
@@ -107,8 +118,9 @@ def main() -> None:
             page.get_by_text("Settings used").wait_for()
             body = page.inner_text("body")
             step("verdict banner shown", "Review recommended" in body or "No notable findings" in body)
-            step("settings shown in results", "Method: DCT" in body and "false alarms/h" in body and "Sampling rate: 250 Hz" in body)
+            step("settings shown in results", "Method: DCT" in body and "false alarms/h" in body and "File read as" in body and "250 Hz" in body)
             no_exception("after upload")
+            pictures_shown("results")
             shot("2_results")
 
             n_find = page.get_by_role("button").filter(has_text="to review").count()
@@ -130,6 +142,7 @@ def main() -> None:
                 page.get_by_text(w, exact=True).click()
                 page.wait_for_timeout(1200)
             no_exception("window sizes")
+            pictures_shown("after clicks")
             shot("3_after_clicks")
 
             def settle() -> None:                              # wait until Streamlit has finished rerunning
@@ -158,6 +171,7 @@ def main() -> None:
             page.get_by_text("Method: DWT Haar").first.wait_for()
             step("changing the method updates the settings line", True)
             no_exception("method change")
+            pictures_shown("haar")
             shot("4_haar")
 
             page.get_by_text("All alarm episodes (").click()
@@ -173,6 +187,7 @@ def main() -> None:
             step("PDF report downloads", pdf[:4] == b"%PDF" and len(pdf) > 5000, f"{len(pdf) / 1e3:.0f} KB")
             (OUT / "report.pdf").write_bytes(pdf)
             no_exception("report")
+            pictures_shown("end")
             shot("5_end")
 
             # a wrong file must give a message, not a crash
@@ -184,7 +199,13 @@ def main() -> None:
             step("bad file gives a readable message", page.locator('[data-testid="stAlert"]').count() > 0)
             shot("6_bad_file")
 
-            real = [c for c in console if "favicon" not in c.lower() and "manifest" not in c.lower()]
+            # A chart replaced during a rerun can be gone before the browser fetched it (404 on /media/).
+            # That is only noise when the charts on the page are shown, which is checked above.
+            old = [c for c in console if "/media/" in c]
+            if old:
+                print(f"      (ignored {len(old)} messages about replaced chart pictures)")
+            real = [c for c in console if "/media/" not in c and "favicon" not in c.lower()
+                    and "manifest" not in c.lower()]
             step("browser console has no errors", not real, "; ".join(real[:3]))
             br.close()
     except Exception as e:                                  # a crash of the script itself is a FAIL, never a pass
