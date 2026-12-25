@@ -8,6 +8,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from ..preprocessing import preprocess
+from ..stream.gaps import fill_gaps
 
 
 def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float = 30.0,
@@ -18,7 +19,7 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
     a, b = int(max(start_s, 0) * fs), int(min(start_s + width_s, n / fs) * fs)
     pad = int(5 * fs)                                  # filter context outside the window
     lo, hi = max(a - pad, 0), min(b + pad, n)
-    y = preprocess(np.asarray(signal[lo:hi], dtype=float), fs)[a - lo: b - lo]
+    y = preprocess(fill_gaps(signal[lo:hi]), fs)[a - lo: b - lo]
     t = np.arange(a, b) / fs
     fig, ax = plt.subplots(figsize=(11, 3.4))
     ax.plot(t, y, color="#2b2b2b", lw=0.8)
@@ -31,6 +32,9 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
         for _, e in result.af_episodes.iterrows():
             if e.end >= t[0] and e.start <= t[-1]:
                 ax.axvspan(e.start, e.end, ymin=0, ymax=0.06, color="#3b6fb6", alpha=0.85, lw=0)
+    holes = [(s, e) for s, e in result.skipped if e > t[0] and s < t[-1]]
+    for s, e in holes:                                # no reliable signal here: cover the trace
+        ax.axvspan(s, e, color="#f2d4d4", lw=0, zorder=2.5)
     tab = result.table
     inside = tab[(tab.time_s >= t[0]) & (tab.time_s <= t[-1]) & tab.alarm]
     if len(inside):
@@ -58,6 +62,8 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
         handles.append(Patch(color="#3b6fb6", alpha=0.85, label="irregular rhythm"))
     if len(inside):
         handles.append(Line2D([], [], marker="v", ls="", color="#c0392b", label="alarmed beat"))
+    if holes:
+        handles.append(Patch(color="#f2d4d4", label="no reliable signal (not analysed)"))
     # legend below the plot: it never hides the trace
     if handles:
         ax.legend(handles=handles, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2),
@@ -86,13 +92,22 @@ def plot_overview(result, duration_s: float):
            label="in a noisy stretch")
     a1.set_ylabel("episodes / min" if bin_min == 1 else f"episodes / {bin_min} min")
     a1.yaxis.get_major_locator().set_params(integer=True)
-    handles, labels = a1.get_legend_handles_labels()
-    keep = [i for i, lab in enumerate(labels) if lab != "in a noisy stretch" or noisy_c.any()]
-    a1.legend([handles[i] for i in keep], [labels[i] for i in keep], frameon=False,
-              loc="upper right", fontsize=8)
+    if len(ep):
+        handles, labels = a1.get_legend_handles_labels()
+        keep = [i for i, lab in enumerate(labels) if lab != "in a noisy stretch" or noisy_c.any()]
+        a1.legend([handles[i] for i in keep], [labels[i] for i in keep], frameon=False,
+                  loc="upper right", fontsize=8)
+    else:
+        a1.set_ylim(0, 1)
+        a1.set_yticks([0])
+        a1.text(0.5, 0.5, "No alarm episodes", transform=a1.transAxes, ha="center", va="center",
+                color="#6b7385")
     if result.af_episodes is not None:
         for _, e in result.af_episodes.iterrows():
             a2.axvspan(e.start / 60, e.end / 60, color="#3b6fb6", alpha=0.85, lw=0)
+    for s, e in result.skipped:
+        for ax_ in (a1, a2):
+            ax_.axvspan(s / 60, e / 60, color="#f2d4d4", lw=0, zorder=0)
     a2.set_yticks([])
     a2.set_ylabel("irregular\nrhythm", rotation=0, ha="right", va="center", fontsize=8)
     a2.set_xlabel("time [min]")

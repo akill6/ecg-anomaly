@@ -1,0 +1,42 @@
+[
+ {
+  "id": "mitdb_100",
+  "file": "mitdb_100.npy",
+  "fs": 250.0,
+  "title": "MIT-BIH 100",
+  "note": "mostly regular rhythm, a few isolated ectopic beats (minutes 0-30)",
+  "source": "MIT-BIH Arrhythmia Database, record 100"
+ },
+ {
+  "id": "mitdb_119",
+  "file": "mitdb_119.npy",
+  "fs": 250.0,
+  "title": "MIT-BIH 119",
+  "note": "frequent ventricular ectopic beats (minutes 0-30)",
+  "source": "MIT-BIH Arrhythmia Database, record 119"
+ },
+ {
+  "id": "mitdb_207",
+  "file": "mitdb_207.npy",
+  "fs": 250.0,
+  "title": "MIT-BIH 207",
+  "note": "several kinds of arrhythmia and some noise (minutes 0-30)",
+  "source": "MIT-BIH Arrhythmia Database, record 207"
+ },
+ {
+  "id": "afdb_04015",
+  "file": "afdb_04015.npy",
+  "fs": 250.0,
+  "title": "AFDB 04015",
+  "note": "stretches of atrial fibrillation (minutes 60-90)",
+  "source": "MIT-BIH Atrial Fibrillation Database, record 04015"
+ },
+ {
+  "id": "nsrdb_16265",
+  "file": "nsrdb_16265.npy",
+  "fs": 250.0,
+  "title": "NSRDB 16265",
+  "note": "a healthy subject, sinus rhythm (minutes 120-150)",
+  "source": "MIT-BIH Normal Sinus Rhythm Database, record 16265"
+ }
+]

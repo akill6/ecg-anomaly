@@ -35,7 +35,10 @@ def slice_result(res, t0: float, t1: float):
         af = af[(af.end > t0) & (af.start < t1)].copy()
         af["start"], af["end"] = af.start.clip(lower=t0), af.end.clip(upper=t1)
         af["duration"] = af.end - af.start
-    return SimpleNamespace(hours=(t1 - t0) / 3600.0, table=tab, episodes=ep, af_episodes=af)
+    holes = [(max(a, t0), min(b, t1)) for a, b in getattr(res, "skipped", []) if b > t0 and a < t1]
+    analysed = (t1 - t0) - sum(b - a for a, b in holes)
+    return SimpleNamespace(hours=(t1 - t0) / 3600.0, table=tab, episodes=ep, af_episodes=af,
+                           skipped=holes, filled_s=0.0, analysed_s=analysed)
 
 
 def _has_cluster(times: np.ndarray, gap_s: float, n: int) -> bool:

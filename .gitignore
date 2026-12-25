@@ -10,3 +10,4 @@ runs/
 *.ckpt
 *.pt
 tests/data/*.mat
+e2e_out/

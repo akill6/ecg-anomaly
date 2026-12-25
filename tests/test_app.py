@@ -23,7 +23,7 @@ def env(tmp_path_factory):
 def start(env, monkeypatch, preload=True):
     models, ecg = env
     monkeypatch.setenv("ECG_MODELS", str(models))
-    monkeypatch.setenv("ECG_DEMO_DIR", str(models / "none"))
+    monkeypatch.setenv("ECG_DEMO_DATA", str(models / "none"))
     if preload:
         monkeypatch.setenv("ECG_PRELOAD", str(ecg))
     else:
@@ -93,3 +93,38 @@ def test_pdf_button(env, monkeypatch):
     prep.click().run()
     assert not at.exception
     assert at.session_state["report"][:4] == b"%PDF"
+
+
+def test_demo_recordings_are_offered(env, monkeypatch, tmp_path):
+    import json
+    import numpy as np
+    import pandas as pd
+    models, ecg = env
+    demo = tmp_path / "demo_data"
+    demo.mkdir()
+    np.save(demo / "d1.npy", pd.read_csv(ecg).iloc[:, 0].to_numpy("float32"))
+    (demo / "index.json").write_text(json.dumps([{"id": "d1", "file": "d1.npy", "fs": 250.0, "title": "Demo one",
+                                                  "note": "synthetic", "source": "test"}]))
+    monkeypatch.setenv("ECG_MODELS", str(models))
+    monkeypatch.setenv("ECG_DEMO_DATA", str(demo))
+    monkeypatch.delenv("ECG_PRELOAD", raising=False)
+    at = AppTest.from_file(str(ROOT / "scripts" / "app.py"), default_timeout=180).run()
+    assert not at.exception and "Find atypical beats" in texts(at)           # nothing chosen yet: start screen
+    at.sidebar.selectbox[0].select("d1").run()
+    assert not at.exception
+    t = texts(at)
+    assert "Settings used" in t and ("Review recommended" in t or "No notable findings" in t)
+    assert any("Demo: synthetic" in i.value for i in at.info)
+
+
+def test_text_from_a_file_is_never_live(env, monkeypatch, tmp_path):
+    header = '<img src="http://x.invalid/a.png"> ![m](http://x.invalid/b.png) $\\frac$ www.x.invalid'
+    ecg = tmp_path / "evil.csv"
+    ecg.write_text(header + "\n" + "\n".join(env[1].read_text().splitlines()[1:]))
+    at = start((env[0], ecg), monkeypatch).run()
+    assert not at.exception
+    shown = [e.value for e in [*at.markdown, *at.info, *at.warning, *at.caption]]
+    live = [v for v in shown if "<img" in v or "](" in v or "://x.invalid" in v or "$\\frac" in v]
+    assert shown and not live
+    at.button[[b.label for b in at.button].index("Prepare PDF report")].click().run()
+    assert not at.exception

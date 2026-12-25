@@ -56,6 +56,8 @@ def main() -> None:
     print(f"{len(signal) / fs / 60:.1f} min, {len(res.table)} beats, threshold {res.thr:.3f}: "
           f"{len(res.episodes)} alarm episodes ({res.episodes_per_hour:.1f} per hour, "
           f"{int(res.table.alarm.sum())} alarmed beats)")
+    for a, b in res.skipped:
+        print(f"NOT ANALYSED (no reliable signal): {a:.0f} - {b:.0f} s")
     if len(res.episodes):
         print(f"{int(res.episodes.noisy.sum())} of them lie in a noisy stretch (noisy = True): "
               "look at the signal before trusting them (they are not removed)")

@@ -8,13 +8,17 @@ Upload a one-column CSV / npy ECG; the app marks where to look (clusters of atyp
 irregular rhythm), shows the ECG around each finding, lets the reader confirm or dismiss it and
 writes a PDF report. Everything runs locally. Research tool, not a medical device.
 
-Environment: ECG_MODELS (folder with detector_<method>.pkl, default ``models``), ECG_DEMO_DIR
-(optional PhysioNet folder for the demo record, default ``data/raw/mitdb``), ECG_PRELOAD (optional
+Environment: ECG_MODELS (folder with detector_<method>.pkl, default ``models``), ECG_DEMO_DATA
+(folder with the demo recordings, default ``demo_data``), ECG_PRELOAD (optional
 path of a CSV/npy opened at start; used by the automated tests, where a file cannot be uploaded).
 """
 
 import hashlib
+import json
 import os
+import re
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import matplotlib
@@ -25,14 +29,16 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from ecg_anomaly.demo import analyze, plot_alarms, plot_overview, summarize  # noqa: E402
-from ecg_anomaly.demo.io import parse_signal  # noqa: E402
+from ecg_anomaly.demo.io import parse_signal, time_columns, time_rate  # noqa: E402
 from ecg_anomaly.demo.report import DISCLAIMER, STATUS, build_report_pdf  # noqa: E402
 from ecg_anomaly.demo.store import load_detector  # noqa: E402
-from ecg_anomaly.demo.summary import clock  # noqa: E402
+from ecg_anomaly.demo.summary import clock, verdict_title  # noqa: E402
+from ecg_anomaly.demo.upload_check import MAX_MB, check_length, check_upload  # noqa: E402
+
+PUBLIC = os.environ.get("ECG_PUBLIC") == "1"      # set by public_app.py: a site open to everyone
 
 MODELS = Path(os.environ.get("ECG_MODELS", "models"))
-DEMO_DIR = Path(os.environ.get("ECG_DEMO_DIR", "data/raw/mitdb"))
-DEMO_RECORD = "119"
+DEMO_DIR = Path(os.environ.get("ECG_DEMO_DATA", "demo_data"))      # made by scripts/make_demo_data.py
 METHODS = {"dct": "DCT (default)", "dft": "DFT", "haar": "DWT Haar", "db2": "DWT db2"}
 
 st.set_page_config(page_title="ECG Anomaly Search", layout="wide")
@@ -52,57 +58,174 @@ def get_detector(method: str):
     return load_detector(MODELS / f"detector_{method}.pkl")
 
 
+@st.cache_resource
+def server_slot() -> threading.Semaphore:
+    return threading.Semaphore(1)                  # shared by all visitors
+
+
+@contextmanager
+def one_at_a_time():
+    """On the public site only one heavy job runs at a time, so memory does not run out."""
+    if not PUBLIC:
+        yield
+        return
+    if not server_slot().acquire(timeout=90):
+        st.error("The server is busy with other visitors. Please try again in a minute.")
+        st.stop()
+    try:
+        yield
+    finally:
+        server_slot().release()
+
+
+def compute(_signal, fs: float, method: str, target: float):
+    with one_at_a_time():
+        res = analyze(get_detector(method), _signal, fs, target_per_hour=target)
+        return res, summarize(res)
+
+
 @st.cache_data(show_spinner="Analysing the recording ...", max_entries=3)
 def run(key: str, _signal, fs: float, method: str, target: float):
-    res = analyze(get_detector(method), _signal, fs, target_per_hour=target)
-    return res, summarize(res)
+    return compute(_signal, fs, method, target)
+
+
+def run_private(key: str, signal, fs: float, method: str, target: float):
+    """A visitor's own file: the result is kept for this visit only, never in the shared cache."""
+    if st.session_state.get("own_key") != key:
+        with st.spinner("Analysing the recording ..."):
+            st.session_state["own_result"] = compute(signal, fs, method, target)
+        st.session_state["own_key"] = key
+    return st.session_state["own_result"]
+
+
+@st.cache_data
+def read_demo_index(path: str, modified: float) -> dict:
+    return {d["id"]: d for d in json.loads(Path(path).read_text())}
+
+
+def demo_index() -> dict:
+    """Cached per file and modification time: a demo folder made while the app runs is picked up."""
+    f = DEMO_DIR / "index.json"
+    return read_demo_index(str(f), f.stat().st_mtime) if f.exists() else {}
 
 
 def signal_key(sig: np.ndarray, fs: float) -> str:
     return hashlib.md5(np.ascontiguousarray(sig, dtype="float32").tobytes()).hexdigest()[:16] + f"_{fs:g}"
 
 
+def safe(text, limit: int = 80) -> str:
+    """Text that came from a file (name, column, line): shown as plain text only. Takes out what
+    the page or the PDF would treat as HTML, a link, a picture or a formula."""
+    out = re.sub(r"[<>\[\]`$*\\!]", " ", str(text)).replace("://", " ")
+    out = re.sub(r"(?i)www\.", "www ", out)
+    return out if len(out) <= limit else out[:limit] + "..."
+
+
+def read_file(filename: str, data: bytes, entered_fs: float, comma: str | None = None):
+    """The ECG column of an uploaded file, its sampling rate and how the file was read.
+    Asks only when the file itself does not tell what a comma means."""
+    table = parse_signal(filename, data, comma=None if comma == "auto" else comma)
+    if table.attrs.get("comma_ambiguous"):
+        text = data.decode("utf-8-sig", errors="replace")
+        example = next((ln.strip() for ln in text.splitlines() if "," in ln), "1,5")
+        with st.sidebar:
+            answer = st.radio(f"A line of this file is “{safe(example)}”. What is it?", ["decimal", "separator"],
+                              index=None, format_func={"decimal": "One number with a fraction",
+                                                       "separator": "Two separate values"}.get)
+        if answer is None:
+            st.info("The comma in this file can be read in two ways. Choose one in the left panel.")
+            st.stop()
+        table = parse_signal(filename, data, comma=answer)
+    times = time_columns(table)
+    columns = [c for c in table.columns if c not in times]
+    if not columns:
+        raise ValueError("it only holds time or a sample counter, no ECG column")
+    col, rate_fs, rate_from = columns[0], entered_fs, None
+    with st.sidebar:
+        if len(columns) > 1:
+            col = st.selectbox("Column with the ECG", columns, format_func=safe)
+        found = [(c, r) for c in times if (r := time_rate(table, c)) is not None]
+        if found:
+            c, r = found[0]
+            if not 50.0 <= r <= 2000.0:
+                st.warning(f"Column {safe(c)} gives {r:g} Hz, outside 50-2000 Hz. Check the sampling rate.")
+            elif st.checkbox(f"Sampling rate from column {safe(c)}: {r:g} Hz", value=True):
+                rate_fs, rate_from = r, f"from column {safe(c)}"
+            elif abs(r - entered_fs) > 0.02 * r:
+                st.warning(f"Entered {entered_fs:g} Hz, but column {safe(c)} suggests {r:g} Hz.")
+    parts = [f"ECG column “{safe(col)}” ({len(columns)} in the file)"]
+    if table.attrs.get("comma"):
+        parts.append({"decimal": "comma = decimal sign", "separator": "comma = column separator"}[table.attrs["comma"]])
+    parts.append(f"{rate_fs:g} Hz " + (rate_from or "(set in the app, not read from the file: check it)"))
+    note = (" · ".join(parts), rate_from is None)
+    return table[col].to_numpy(dtype=float), rate_fs, note
+
+
+def demo_picked() -> None:
+    """Choosing a demo removes the uploaded file: a new uploader key makes it empty."""
+    if st.session_state.get("demo_id"):
+        st.session_state["upload_n"] = st.session_state.get("upload_n", 0) + 1
+
+
+def file_picked() -> None:
+    st.session_state["demo_id"] = None
+
+
 # ---------------------------------------------------------------- sidebar: recording and settings
-signal, name, fs = None, "", 250.0
+signal, name, fs, read_note = None, "", 250.0, None
 with st.sidebar:
     st.header("Recording")
-    up = st.file_uploader("One-column CSV, TXT or .npy", type=["csv", "txt", "npy"])
-    if DEMO_DIR.exists() and (DEMO_DIR / f"{DEMO_RECORD}.hea").exists():
-        if st.button(f"Use the demo record (MIT-BIH {DEMO_RECORD})"):
-            st.session_state["demo"] = True
+    agreed = True
+    if PUBLIC:
+        st.warning("Your file is sent to the server of this site (outside the EU), analysed in memory "
+                   "and not saved by the program. Upload only anonymised recordings.")
+        agreed = st.checkbox("The file holds no personal data, and I know this is not a medical diagnosis")
+    up = st.file_uploader("One-column CSV, TXT or .npy", type=["csv", "txt", "npy"],
+                          key=f"upload{st.session_state.get('upload_n', 0)}", on_change=file_picked,
+                          disabled=not agreed, max_upload_size=MAX_MB if PUBLIC else None)
+    if not agreed:
+        up = None
+    demos = demo_index()
+    demo_id = None
+    if demos:
+        demo_id = st.selectbox("Or try a demo recording", [None, *demos],
+                               format_func=lambda i: "None" if i is None else demos[i]["title"],
+                               key="demo_id", on_change=demo_picked)
     with st.expander("Advanced settings"):
         fs = st.number_input("Sampling rate, Hz", 50.0, 2000.0, 250.0, step=10.0)
         method = st.selectbox("Method", list(METHODS), format_func=METHODS.get)
         target = st.slider("Sensitivity: false alarms per hour", 1, 60, 10)
+        comma = st.selectbox("Comma in the file", ["auto", "decimal", "separator"],
+                             format_func={"auto": "Automatic", "decimal": "Decimal sign",
+                                          "separator": "Column separator"}.get)
         st.caption("The defaults are the ones used in the evaluation. On a new recording the real "
                    "number of false alarms is typically 0.7 to 1.3 times the chosen one.")
-    st.caption("Everything runs on this computer. The recording is not uploaded anywhere.")
+    if not PUBLIC:
+        st.caption("Everything runs on this computer. The recording is not uploaded anywhere.")
 
 if not (MODELS / f"detector_{method}.pkl").exists():
     st.error(f"No detector file for the method {method}: run "
              f"`python scripts/build_detector.py --transform {method} --out {MODELS}` once.")
     st.stop()
 
-if up is not None:
-    st.session_state["demo"] = False
+if up is not None or (os.environ.get("ECG_PRELOAD") and not demo_id):
+    path = None if up is not None else Path(os.environ["ECG_PRELOAD"])
+    filename = up.name if up is not None else path.name
     try:
-        table = parse_signal(up.name, up.getvalue())
+        data = up.getvalue() if up is not None else path.read_bytes()
+        if PUBLIC:
+            check_upload(filename, data)
+        signal, fs, read_note = read_file(filename, data, fs, comma)
+        if PUBLIC:
+            check_length(len(signal), fs)
     except ValueError as e:
-        st.error(f"Cannot read {up.name}: {e}")
+        st.error(f"Cannot read {safe(filename)}: {safe(e, 200)}")
         st.stop()
-    col = table.columns[0]
-    if table.shape[1] > 1:
-        with st.sidebar:
-            col = st.selectbox("Column with the ECG", list(table.columns))
-    signal, name = table[col].to_numpy(dtype=float), Path(up.name).stem
-elif os.environ.get("ECG_PRELOAD") and not st.session_state.get("demo"):
-    _p = Path(os.environ["ECG_PRELOAD"])
-    _t = parse_signal(_p.name, _p.read_bytes())
-    signal, name = _t[_t.columns[0]].to_numpy(dtype=float), _p.stem
-elif st.session_state.get("demo"):
-    from ecg_anomaly.data import load_record
-    rec = load_record(DEMO_RECORD, str(DEMO_DIR), target_fs=250.0)
-    signal, fs, name = rec.signal[: int(30 * 60 * rec.fs)], rec.fs, f"MIT-BIH {DEMO_RECORD} (first 30 min)"
+    name = safe(Path(filename).stem)
+elif demo_id:
+    d = demo_index()[demo_id]
+    signal, fs, name = np.load(DEMO_DIR / d["file"]).astype(float), float(d["fs"]), d["title"]
+    st.session_state["demo_note"] = f"Demo: {d['note']}. Source: {d['source']} (PhysioNet, open data)."
 
 # ---------------------------------------------------------------- start screen
 st.title("ECG Anomaly Search")
@@ -112,6 +235,9 @@ if signal is None:
     st.subheader("Find atypical beats in a long ECG, without any labels")
     st.write("Upload a recording in the left panel. The program marks where to look: clusters of "
              "atypical beats and stretches of irregular rhythm. Hours of ECG take about a minute.")
+    if PUBLIC:
+        st.write(f"This site takes recordings up to 2 hours (250 Hz) and {MAX_MB} MB. For longer ones, or "
+                 "for data that must not leave your computer, run the program locally.")
     a, b, c = st.columns(3)
     a.markdown("**1. Add a recording**\n\nSet the sampling rate under Advanced settings if it is not 250 Hz.")
     b.markdown("**2. Read the verdict**\n\nA short summary says whether a review is recommended and why.")
@@ -119,12 +245,15 @@ if signal is None:
     st.info(DISCLAIMER)
     st.stop()
 
+if demo_id and up is None:
+    st.info(st.session_state.get("demo_note", ""))
 if len(signal) < fs * 20:
     st.error("The recording is shorter than 20 seconds: too short to analyse.")
     st.stop()
 
 key = signal_key(signal, fs) + f"_{method}_{target}"
-res, summ = run(key, signal, fs, method, float(target))
+own = PUBLIC and (up is not None or not demo_id)
+res, summ = (run_private if own else run)(key, signal, fs, method, float(target))
 if st.session_state.get("key") != key:                       # new recording or new settings
     st.session_state.update(key=key, sel=1, status={}, report=None)
 status: dict = st.session_state["status"]
@@ -134,12 +263,20 @@ dur = len(signal) / fs
 s = summ.stats
 review = summ.level == "review"
 color, tone = ("#d97a0b", "#8a4a07") if review else ("#2f7d54", "#1f6b43")
-title = "Review recommended" if review else "No notable findings"
+if summ.level == "insufficient":
+    color, tone = "#6b7385", "#3f4656"
+title = verdict_title(summ.level, bool(res.skipped))
 items = "".join(f'<li class="n">{r}</li>' if r.startswith("Note:") else f"<li>{r}</li>" for r in summ.reasons)
 st.markdown(f'<div class="banner" style="--c:{color};--t:{tone}"><h3>{title}</h3><ul>{items}</ul></div>',
             unsafe_allow_html=True)
+if read_note:
+    line = f"File read as: {read_note[0]} · length {clock(dur)}"
+    (st.warning if read_note[1] else st.info)(line)
 hr = "" if s["hr_median"] != s["hr_median"] else f" · heart rate median {s['hr_median']:.0f} bpm"
 settings = f"Method: {METHODS[method]} · Sensitivity: {target} false alarms/h · Sampling rate: {fs:g} Hz"
+if read_note:
+    settings = (f"Method: {METHODS[method]} · Sensitivity: {target} false alarms/h · "
+                f"File read as: {read_note[0]}")          # the note already names the sampling rate
 st.caption(f"{name} · {clock(dur)} · {s['beats']:,} beats · {s['episodes']} alarm episodes{hr}")
 st.markdown(f'<p class="note"><b>Settings used:</b> {settings}</p>', unsafe_allow_html=True)
 st.markdown('<p class="note">Findings are hints for a specialist, not a diagnosis. The method learns '
@@ -201,7 +338,8 @@ with right:
     plt.close(fig)
 
 st.subheader("Whole recording")
-st.caption("Bars: alarm episodes per time bin (grey: in a noisy stretch). Blue strip: irregular rhythm.")
+st.caption("Bars: alarm episodes per time bin (grey: in a noisy stretch). Blue strip: irregular rhythm."
+           + (" Pink: no reliable signal, not analysed." if res.skipped else ""))
 fig = plot_overview(res, dur)
 st.pyplot(fig)
 plt.close(fig)
@@ -216,7 +354,7 @@ with st.expander(f"All alarm episodes ({len(res.episodes)})"):
 
 st.subheader("Report")
 if st.button("Prepare PDF report"):
-    with st.spinner("Writing the report ..."):
+    with st.spinner("Writing the report ..."), one_at_a_time():
         st.session_state["report"] = build_report_pdf(res, signal, fs, summ, name, status, settings=settings)
 if st.session_state.get("report"):
     st.download_button("Download the PDF report", st.session_state["report"],

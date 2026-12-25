@@ -1,0 +1,8 @@
+# docker compose up --build      then open http://localhost:8501
+services:
+  ecg-anomaly:
+    build: .
+    image: ecg-anomaly
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped

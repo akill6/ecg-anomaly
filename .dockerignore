@@ -1,0 +1,15 @@
+.git
+.venv
+__pycache__
+*.pyc
+*.zip
+results
+runs
+models
+tests
+docs
+backups
+data/raw
+data/processed_*
+.pytest_cache
+.ruff_cache

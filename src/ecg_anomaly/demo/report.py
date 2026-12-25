@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
 
 from .plot import plot_alarms, plot_overview  # noqa: E402
-from .summary import Summary, clock  # noqa: E402
+from .summary import Summary, clock, verdict_title  # noqa: E402
 
 DISCLAIMER = ("Research tool, not a medical device. The findings are hints for a specialist, not a "
               "diagnosis. The method learns without labels and misses many supraventricular beats: "
@@ -30,9 +30,10 @@ def _page_text(summary: Summary, name: str, statuses: dict, settings: str = "") 
     if settings:
         lines.append((f"Settings: {settings}", 9.5, "normal"))
     lines.append(("", 8, "normal"))
-    verdict = "Review recommended" if summary.level == "review" else "No notable findings"
+    verdict = verdict_title(summary.level, s["analysed_s"] < s["duration_s"])
     lines += [(verdict, 15, "bold")]
-    lines += [(f"  - {r}", 10.5, "normal") for r in summary.reasons]
+    lines += [(ln, 10.5, "normal") for r in summary.reasons
+              for ln in textwrap.wrap(r, 92, initial_indent="  - ", subsequent_indent="    ")]
     hr = "" if s["hr_median"] != s["hr_median"] else f"  heart rate median {s['hr_median']:.0f} bpm (5-95%: {s['hr_low']:.0f}-{s['hr_high']:.0f})"
     lines += [("", 8, "normal"),
               (f"Length {clock(s['duration_s'])}  beats {s['beats']:,}  alarm episodes {s['episodes']}"
@@ -42,7 +43,9 @@ def _page_text(summary: Summary, name: str, statuses: dict, settings: str = "") 
         lines.append(("  none", 10.5, "normal"))
     for f in summary.findings:
         when = clock(f.start) if f.kind == "atypical" else f"{clock(f.start)} to {clock(f.end)}"
-        lines.append((f"  {f.n}. {when}  {f.label}: {f.text}  [{STATUS[statuses.get(f.n)]}]", 10.5, "normal"))
+        entry = f"{f.n}. {when}  {f.label}: {f.text}  [{STATUS[statuses.get(f.n)]}]"
+        lines += [(ln, 10.5, "normal")
+                  for ln in textwrap.wrap(entry, 92, initial_indent="  ", subsequent_indent="     ")]
     lines += [("", 8, "normal")] + [(ln, 9, "normal") for ln in textwrap.wrap(DISCLAIMER, 105)]
     y = 1.0
     for text, size, weight in lines:
@@ -76,8 +79,9 @@ def build_report_pdf(res, signal, fs: float, summary: Summary, name: str = "reco
             mid = (f.start + f.end) / 2 if f.kind == "atypical" else f.start
             start = max(0.0, mid - window_s / 2)
             fig = plot_alarms(signal, fs, res, start, window_s)
-            fig.suptitle(f"Finding {f.n}: {f.label}, {clock(f.start)}  ({f.text})  "
-                         f"[{STATUS[statuses.get(f.n)]}]", fontsize=10, x=0.01, ha="left")
+            title = (f"Finding {f.n}: {f.label}, {clock(f.start)}  ({f.text})  "
+                     f"[{STATUS[statuses.get(f.n)]}]")
+            fig.suptitle(textwrap.fill(title, 140), fontsize=10, x=0.01, ha="left")
             fig.set_size_inches(11.69, 4.2)
             fig.tight_layout(rect=(0, 0, 1, 0.94))
             pdf.savefig(fig)

@@ -60,7 +60,7 @@ def main() -> None:
     OUT.mkdir(exist_ok=True)
 
     port = free_port()
-    env = {**os.environ, "ECG_MODELS": str(models), "ECG_DEMO_DIR": str(tmp / "none")}
+    env = {**os.environ, "ECG_MODELS": str(models), "ECG_DEMO_DATA": str(tmp / "none")}
     env.pop("ECG_PRELOAD", None)
     srv = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(ROOT / "scripts" / "app.py"),
                             "--server.headless", "true", "--server.port", str(port),
