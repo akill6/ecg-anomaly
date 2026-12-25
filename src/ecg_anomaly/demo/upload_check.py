@@ -14,6 +14,7 @@ MAX_MB = 30
 MAX_SECONDS = 2 * 3600              # about 1 GB of memory at the peak; longer: run the app locally
 MAX_SAMPLES = 1_800_000             # 2 h at 250 Hz
 MAX_COLUMNS = 64
+MAX_CELLS = 4 * MAX_SAMPLES           # rows x columns
 MAX_HEADER = 500
 MAX_LINE = 2000
 
@@ -63,8 +64,14 @@ def _check_text(data: bytes) -> None:
         raise ValueError("below the header only numbers are accepted")
     if not re.search(r"\d", rest):
         raise ValueError("no numbers in the file")
-    if max(len(re.split(r"[,;\t ]", ln)) for ln in (first, rest.partition("\n")[0])) > MAX_COLUMNS:
+    # EVERY line counts: the reader pads all rows to the widest one, so a single very wide line in a
+    # long file would take gigabytes of memory.
+    lines = text.split("\n")
+    width = 1 + max(max(ln.count(d) for d in ",;\t ") for ln in lines)
+    if width > MAX_COLUMNS:
         raise ValueError(f"more than {MAX_COLUMNS} columns")
+    if len(lines) * width > MAX_CELLS:
+        raise ValueError("the table is too large for this site; run the program on your computer")
 
 
 def _check_npy(data: bytes) -> None:

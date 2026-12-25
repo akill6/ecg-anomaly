@@ -215,7 +215,8 @@ if up is not None or (os.environ.get("ECG_PRELOAD") and not demo_id):
         data = up.getvalue() if up is not None else path.read_bytes()
         if PUBLIC:
             check_upload(filename, data)
-        signal, fs, read_note = read_file(filename, data, fs, comma)
+        with one_at_a_time():                  # reading a big file also takes much memory
+            signal, fs, read_note = read_file(filename, data, fs, comma)
         if PUBLIC:
             check_length(len(signal), fs)
     except ValueError as e:

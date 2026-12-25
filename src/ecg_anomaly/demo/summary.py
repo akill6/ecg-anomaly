@@ -223,5 +223,6 @@ def summarize(res, rule: VerdictRule = VerdictRule(), max_findings: int = 8) -> 
     stats = {"duration_s": dur, "analysed_s": analysed, "beats": int(len(tab)), "episodes": int(len(ep)),
              "episodes_clean": int(len(clean)), "rate_per_hour": rate, "irregular_s": irr_s,
              "irregular_share": irr_share, "noisy_share": noisy_share,
+             "atypical_found": len(atyp), "irregular_found": len(irr),
              "top_cluster_beats": int(top), **heart_rate(tab)}
     return Summary(level, reasons, findings, stats)

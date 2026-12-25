@@ -12,16 +12,21 @@ from ..stream.gaps import fill_gaps
 
 
 def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float = 30.0,
-                ann_samples=None, ann_symbols=None):
+                ann_samples=None, ann_symbols=None, ax=None):
     """Filtered ECG in ``[start_s, start_s + width_s)``; alarm episodes shaded, alarmed beats
-    marked; reference annotations (if given) drawn as small letters under the trace."""
+    marked; reference annotations (if given) drawn as small letters under the trace. With ``ax`` the
+    window is drawn into that axes (a report page) and no legend is added."""
     n = len(signal)
     a, b = int(max(start_s, 0) * fs), int(min(start_s + width_s, n / fs) * fs)
     pad = int(5 * fs)                                  # filter context outside the window
     lo, hi = max(a - pad, 0), min(b + pad, n)
     y = preprocess(fill_gaps(signal[lo:hi]), fs)[a - lo: b - lo]
     t = np.arange(a, b) / fs
-    fig, ax = plt.subplots(figsize=(11, 3.4))
+    own = ax is None
+    if own:
+        fig, ax = plt.subplots(figsize=(11, 3.4))
+    else:
+        fig = ax.figure
     ax.plot(t, y, color="#2b2b2b", lw=0.8)
     for _, e in result.episodes.iterrows():
         if e.end >= t[0] and e.start <= t[-1]:
@@ -65,17 +70,20 @@ def plot_alarms(signal, fs: float, result, start_s: float = 0.0, width_s: float 
     if holes:
         handles.append(Patch(color="#f2d4d4", label="no reliable signal (not analysed)"))
     # legend below the plot: it never hides the trace
-    if handles:
+    if handles and own:
         ax.legend(handles=handles, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2),
-                  ncol=len(handles), fontsize=8, handlelength=1.2, columnspacing=1.2)
-    fig.tight_layout()
+                  ncol=min(len(handles), 3), fontsize=12, handlelength=1.8, handleheight=1.1,
+                  markerscale=1.5, columnspacing=2.0)
+    if own:
+        fig.tight_layout()
     return fig
 
 
-def plot_overview(result, duration_s: float):
+def plot_overview(result, duration_s: float, axes=None):
     """Whole recording at a glance: alarm episodes per time bin (grey = in a noisy stretch) and the
     irregular-rhythm intervals. Shows where to look in a long recording. The bin is 1 minute for
-    recordings up to 2 hours and grows so that there are at most about 120 bins."""
+    recordings up to 2 hours and grows so that there are at most about 120 bins. ``axes`` = (bars, strip)
+    draws into existing axes (a report page)."""
     total_min = duration_s / 60.0
     bin_min = max(1, int(np.ceil(total_min / 120.0)))
     n_bins = max(int(np.ceil(total_min / bin_min)), 1)
@@ -85,8 +93,12 @@ def plot_overview(result, duration_s: float):
     clean = np.bincount(mid[~noisy], minlength=n_bins)
     noisy_c = np.bincount(mid[noisy], minlength=n_bins)
     x = np.arange(n_bins) * bin_min
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(11, 3.4), sharex=True,
-                                 gridspec_kw={"height_ratios": [4, 1], "hspace": 0.12})
+    if axes is None:
+        fig, (a1, a2) = plt.subplots(2, 1, figsize=(11, 3.4), sharex=True,
+                                     gridspec_kw={"height_ratios": [4, 1], "hspace": 0.12})
+    else:
+        a1, a2 = axes
+        fig = a1.figure
     a1.bar(x, clean, width=0.9 * bin_min, align="edge", color="#e08a2c", label="alarm episodes")
     a1.bar(x, noisy_c, width=0.9 * bin_min, align="edge", bottom=clean, color="#8c8c8c",
            label="in a noisy stretch")
@@ -96,7 +108,7 @@ def plot_overview(result, duration_s: float):
         handles, labels = a1.get_legend_handles_labels()
         keep = [i for i, lab in enumerate(labels) if lab != "in a noisy stretch" or noisy_c.any()]
         a1.legend([handles[i] for i in keep], [labels[i] for i in keep], frameon=False,
-                  loc="upper right", fontsize=8)
+                  loc="upper right", fontsize=11)
     else:
         a1.set_ylim(0, 1)
         a1.set_yticks([0])
@@ -114,5 +126,6 @@ def plot_overview(result, duration_s: float):
     a2.set_xlim(0, n_bins * bin_min)
     for a in (a1, a2):
         a.spines[["top", "right"]].set_visible(False)
-    fig.subplots_adjust(left=0.1, right=0.99, top=0.96, bottom=0.17)
+    if axes is None:
+        fig.subplots_adjust(left=0.1, right=0.99, top=0.96, bottom=0.17)
     return fig

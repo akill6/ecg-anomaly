@@ -7,6 +7,7 @@ name = "ecg-anomaly"
 version = "0.1.0"
 description = "Unsupervised anomaly (arrhythmia) detection on long ECG recordings"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",

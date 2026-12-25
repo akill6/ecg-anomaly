@@ -81,3 +81,13 @@ def test_public_app(tmp_path, monkeypatch):
     monkeypatch.setenv("ECG_PRELOAD", str(bad))
     at = AppTest.from_file(str(ROOT / "scripts" / "app.py"), default_timeout=180).run()
     assert not at.exception and "only numbers" in at.error[0].value
+
+
+@pytest.mark.parametrize("text", [
+    "a,b\n" + "1,2\n" * 300 + ",".join(["1"] * 900) + "\n",          # one wide line far down
+    "1;2\n" * 300 + " ".join(["1"] * 200) + "\n",
+    "1\n2\n" + ",".join(["1"] * 60) + "\n" + "1\n" * 200_000,          # many rows x many columns
+])
+def test_a_wide_line_cannot_blow_up_memory(text):
+    with pytest.raises(ValueError):
+        check_upload("x.csv", text.encode())
