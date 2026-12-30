@@ -25,22 +25,32 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts" / "research"))  # research modules
 sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np
 import pandas as pd
 import torch
-from phase26_two_autoencoders import features
-from phase28_context_ae import CENTRE, build_set, hide, loss_of, records_of
-from prepare_healthy import DEMO_RECORD, load_slice
 
 from ecg_anomaly.data.mitbih import DS1, DS2, PACED
 from ecg_anomaly.deep.autoencoder import Conv1dAE
+from ecg_anomaly.deep.context import (
+    CENTRE,
+    DEMO_RECORD,
+    build_set,
+    features,
+    load_slice,
+    loss_of,
+    records_of,
+)
 from ecg_anomaly.deep.data import split_records
 from ecg_anomaly.demo.core import NORM, WINDOW
-from ecg_anomaly.demo.deep import (DeepDetector, _centre_error, _feature_error, feature_matrix,
-                                   load_deep)
+from ecg_anomaly.demo.deep import (
+    DeepDetector,
+    _centre_error,
+    _feature_error,
+    feature_matrix,
+    load_deep,
+)
 from ecg_anomaly.evaluation.experiment import make_variants
 from ecg_anomaly.evaluation.metrics import auc_scores
 from ecg_anomaly.features.dataset import list_records

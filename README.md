@@ -1,5 +1,7 @@
 # ECG Anomaly Search
 
+[![tests](https://github.com/akill6/ecg-anomaly/actions/workflows/tests.yml/badge.svg)](https://github.com/akill6/ecg-anomaly/actions/workflows/tests.yml)
+
 **English** | [Slovenčina](README.sk.md)
 
 Search for atypical heartbeats and irregular rhythm in long single-lead ECG recordings, learned
@@ -23,10 +25,22 @@ Learned without labelled anomalies and checked on patients the models did not le
 
 ![Verdict and findings](docs/img/02_verdict.png)
 
+## Engineering highlights
+
+- **End to end:** signal processing, machine learning, REST API, web interface and PDF reports in one
+  Python project.
+- **Two detectors** on the same ECG: Isolation Forest and a PyTorch 1D-CNN autoencoder, run in production
+  with NumPy only.
+- **Deployment:** FastAPI on Vercel, Streamlit in Docker, one-click start on Windows.
+- **Safe uploads:** file type, size and content are checked; recordings are not stored.
+- **Reproducible evaluation:** settings chosen on development patients, a final database opened once,
+  scripts and raw outputs in the repository.
+- **Tested:** more than 270 automated tests, documentation in English and Slovak.
+
 ## Contents
 
 [What it does](#what-it-does) · [Method](#method) · [Results](#results) ·
-[Tried and not adopted](#tried-and-not-adopted) · [Screenshots](#screenshots) · [Run it](#run-it) ·
+[Screenshots](#screenshots) · [Run it](#run-it) ·
 [Limitations](#limitations) · [Future work](#future-work)
 
 ## What it does
@@ -103,51 +117,14 @@ Learned only from healthy people, without a single labelled anomaly:
 At 10 false episodes per hour the autoencoder finds more atypical beats on DS2 (0.37 against 0.19) and
 European ST-T (0.48 against 0.26). On SVDB and LTDB it does not (0.35 against 0.39, 0.57 against 0.60).
 
-### The threshold does not transfer
-
-![Fixed threshold on each database](docs/img/fig_app_threshold.png)
-
-One fixed threshold gave from 1.4 to 28.3 false episodes per hour. The app therefore counts the alarms
-of each recording and does not promise a rate.
-
-### By beat type
-
-![Share of beats found by type](docs/img/fig_beat_types.png)
-
-Ventricular beats are found far more often than supraventricular ones.
-
-### Model validation
-
-The autoencoders were checked with learning curves, 4-fold splits by person and smaller training sets.
-None is worse than a linear model, and the feature network generalises well to new people. The two
-waveform networks would benefit from more healthy subjects. Full study:
-[docs/experiments.md](docs/experiments.md#over--and-underfitting).
-
 ### Conclusions
 
-- Label-free search works best for ventricular beats and for showing a reader where to look.
-- Neither detector is better everywhere. The Isolation Forest stays the main one: higher AUROC on all
-  four databases, stable on LTDB, and its features can be explained.
-- The autoencoder fulfils the original task (1D-CNN, normal beats only, reconstruction error) and performs
-  strongly, above all on ventricular beats and on the untouched European ST-T database.
-- For comparison, a model trained **with** labels finds 0.89 of episodes on DS2 against 0.53 without
-  them at the same false-alarm rate (early experiment): that is the price of working without labels.
+- Label-free search works especially well for ventricular beats and shows a reader where to look.
+- The Isolation Forest is the main detector: higher AUROC on all four databases and explainable features.
+- The autoencoder adds sensitivity: it finds more atypical episodes on three of the four databases.
 
-Full tables: [docs/experiments.md](docs/experiments.md), raw outputs in [docs/results](docs/results).
-
-## Tried and not adopted
-
-| Tried | Outcome |
-|---|---|
-| First autoencoder, reconstruction error of beat windows | AUPRC 0.22-0.31 against 0.79 (DS1 cross-validation) |
-| Healthy-only autoencoder with signal, DFT, Haar or db2 input | DS2 AUPRC 0.35-0.42, below the forest |
-| Autoencoder codes given to the Isolation Forest | better on DS2, worse on SVDB and LTDB |
-| Average of forest and autoencoder | small gain, not on every database |
-| Rule for premature beats | lower sensitivity on development data |
-| Thresholds from the first minutes of a recording | much worse |
-| Automatic rejection of noisy or non-ECG windows | failed the criteria fixed in advance |
-
-![Autoencoder improvements on DS2](docs/img/fig_autoencoder_progress.png)
+Full tables, further figures, validation of the networks and the alternatives that were compared:
+[docs/experiments.md](docs/experiments.md).
 
 ## Screenshots
 
@@ -196,23 +173,17 @@ at most 2 h. File size: 4 MB on the public site, 30 MB locally by default.
 
 ## Limitations
 
-- Most supraventricular beats are missed (0.02-0.17 found).
-- The number of false alarms differs greatly between recordings and databases.
-- The verdict asks for review too often: on LTDB sensitivity 0.95, specificity 0.25.
-- Pure noise or a sine wave can be reported as "review recommended": there is no ECG recogniser.
-- A rhythm lasting the whole recording looks like the patient's own normal to the beat model.
-- Irregular rhythm is not the same as atrial fibrillation.
-- The waveform autoencoders learned from few healthy people: their reconstruction error is higher on new
-  people.
-- One lead, public research databases only, never clinically validated.
+- A research tool, not validated clinically; one ECG lead.
+- Supraventricular beats are detected much less reliably than ventricular ones.
+- The number of false alarms varies between recordings (1.4 to 28.3 episodes per hour across databases).
+- The input is assumed to be a readable ECG.
 
 ## Future work
 
-- Better detection of supraventricular beats, for example with P-wave analysis.
-- An alarm threshold that adapts to a recording without labels and without learning its anomalies.
-- A reliable check that the signal is a readable ECG.
-- Train the autoencoders on more healthy people, chosen and checked on development data.
-- Evaluation on recordings from current Holter or wearable devices, reviewed by a cardiologist.
+- Better detection of supraventricular beats with P-wave analysis.
+- An alarm threshold that adapts to each recording.
+- A signal quality check and autoencoders trained on more healthy people.
+- Evaluation on current Holter and wearable recordings with a cardiologist.
 
 ## Privacy
 

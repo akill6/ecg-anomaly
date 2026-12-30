@@ -16,57 +16,24 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import torch
 from phase25_ae_improve import errors, forest, quality
 
 from ecg_anomaly.deep.autoencoder import fit_autoencoder
+from ecg_anomaly.deep.context import (
+    feature_autoencoder,
+    features,
+)
 from ecg_anomaly.deep.data import split_records
 from ecg_anomaly.demo.ae import ae_inputs, calibrate_causal, reconstruct
-from ecg_anomaly.demo.core import NORM, WINDOW
-from ecg_anomaly.evaluation.experiment import make_variants
 from ecg_anomaly.evaluation.metrics import auc_scores
-from ecg_anomaly.features import FEATURE_SETS, load_dataset
+from ecg_anomaly.features import load_dataset
 
 SIZES = (3, 6, 10)
 ALPHAS = (0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0)      # weight of the rhythm autoencoder
 
 
-def features(table):
-    cols = FEATURE_SETS["all"]
-    x = make_variants(table.reset_index(drop=True), [NORM], WINDOW)[NORM][cols].to_numpy(float)
-    return np.clip(np.nan_to_num(x), -10, 10).astype(np.float32)
 
 
-def feature_autoencoder(train, val, size, epochs=80, seed=0):
-    torch.manual_seed(seed)
-    n = train.shape[1]
-    net = torch.nn.Sequential(torch.nn.Linear(n, 20), torch.nn.GELU(), torch.nn.Linear(20, size),
-                              torch.nn.Linear(size, 20), torch.nn.GELU(), torch.nn.Linear(20, n))
-    opt = torch.optim.Adam(net.parameters(), 2e-3, weight_decay=1e-5)
-    t, v = torch.as_tensor(train), torch.as_tensor(val)
-    best, state, wait = np.inf, None, 0
-    for _ in range(epochs):
-        for idx in torch.randperm(len(t)).split(512):
-            opt.zero_grad()
-            torch.nn.functional.smooth_l1_loss(net(t[idx]), t[idx]).backward()
-            opt.step()
-        with torch.no_grad():
-            loss = torch.nn.functional.smooth_l1_loss(net(v), v).item()
-        if loss < best - 1e-5:
-            best, state, wait = loss, {k: w.clone() for k, w in net.state_dict().items()}, 0
-        else:
-            wait += 1
-            if wait == 8:
-                break
-    net.load_state_dict(state)
-
-    def error(x):
-        with torch.no_grad():
-            r = net(torch.as_tensor(x)).numpy()
-        return ((x - r) ** 2).mean(1)
-
-    error.net = net
-    return error
 
 
 def best_shape_setting():

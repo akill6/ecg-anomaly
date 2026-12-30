@@ -21,85 +21,30 @@ from phase25_ae_improve import forest, quality
 from phase26_two_autoencoders import feature_autoencoder, features
 from prepare_healthy import DEMO_RECORD, load_slice
 
-from ecg_anomaly.data import load_record
 from ecg_anomaly.data.mitbih import DS1, DS2, PACED
-from ecg_anomaly.deep.autoencoder import Conv1dAE
-from ecg_anomaly.deep.data import rhythm_channels
+from ecg_anomaly.deep.context import (
+    CENTRE,
+    build_set,
+    hide,
+    records_of,
+    train,
+)
 from ecg_anomaly.deep.data import split_records as split_patients
 from ecg_anomaly.demo.ae import calibrate_causal
 from ecg_anomaly.evaluation.metrics import auc_scores
-from ecg_anomaly.features.dataset import ensure_sparsity_columns, list_records, record_table
-from ecg_anomaly.preprocessing import preprocess
+from ecg_anomaly.features.dataset import list_records
 
-HALF = 300                          # samples at 250 Hz on each side of the R peak: 1.2 s
-LENGTH = HALF                       # window length after keeping every second sample
-CENTRE = slice(150 - 31, 150 + 56)  # 0.25 s before to 0.45 s after the R peak, at 125 Hz
 LATENTS = (8, 16, 32)
 
 
-def windows(signal, samples):
-    """2.4 s around every R peak at 125 Hz, each with zero mean and unit variance."""
-    y = np.pad(signal, HALF, mode="edge")
-    idx = samples[:, None] + np.arange(0, 2 * HALF, 2)[None, :]
-    w = y[idx].astype(np.float32)
-    w -= w.mean(1, keepdims=True)
-    return w / np.maximum(w.std(1, keepdims=True), 1e-6)
 
 
-def build_set(records):
-    """``records``: EcgRecord objects. Returns the beat table and the network input (n, 3, 300)."""
-    tables, waves, shapes = [], [], []
-    for rec in records:
-        table, beats = record_table(rec)
-        shapes.append(beats.astype(np.float32))
-        waves.append(windows(preprocess(rec.signal, rec.fs), table["sample"].to_numpy()))
-        tables.append(table)
-        print(f"    {rec.name}: {len(table)} beats", flush=True)
-    table = pd.concat(tables, ignore_index=True)
-    wave = np.concatenate(waves)
-    ratios = rhythm_channels(table, 1.0)[:, :, None] * np.ones((1, 1, LENGTH), np.float32)
-    x = np.concatenate([wave[:, None, :], ratios.astype(np.float32)], axis=1)
-    beats = np.concatenate(shapes)                     # the short z-scored beats, for the features
-    return ensure_sparsity_columns(table, beats), x
 
 
-def hide(x):
-    x = x.clone()
-    x[:, 0, CENTRE] = 0.0
-    return x
 
 
-def loss_of(model, batch, masked):
-    if masked:
-        return ((model(hide(batch))[:, 0, CENTRE] - batch[:, 0, CENTRE]) ** 2).mean()
-    d = (model(batch) - batch) ** 2
-    return d[:, 0].mean() + d[:, 1:].mean()
 
 
-def train(x_train, x_val, latent, masked, epochs, seed=0):
-    torch.manual_seed(seed)
-    model = Conv1dAE(3, LENGTH, latent)
-    opt = torch.optim.Adam(model.parameters(), 1e-3, weight_decay=1e-5)
-    xt, xv = torch.from_numpy(x_train), torch.from_numpy(x_val)
-    best, state, wait = np.inf, None, 0
-    for epoch in range(epochs):
-        model.train()
-        for idx in torch.randperm(len(xt)).split(512):
-            opt.zero_grad()
-            loss_of(model, xt[idx], masked).backward()
-            opt.step()
-        model.eval()
-        with torch.no_grad():
-            val = np.mean([loss_of(model, b, masked).item() for b in xv.split(1024)])
-        print(f"    epoch {epoch + 1}: {val:.4f}", flush=True)
-        if val < best - 1e-5:
-            best, state, wait = val, {k: v.clone() for k, v in model.state_dict().items()}, 0
-        else:
-            wait += 1
-            if wait == 6:
-                break
-    model.load_state_dict(state)
-    return model
 
 
 def beat_errors(model, x, masked):
@@ -121,16 +66,6 @@ def score_of(err, table, cfg):
     return calibrate_causal(raw, table.record.to_numpy()) if cfg["score"] == "per-record" else raw
 
 
-def records_of(folder, names=None, hours=None):
-    names = names or list_records(folder)
-    for name in names:
-        rec = load_record(name, folder, target_fs=250.0)
-        if hours:
-            n = int(hours * 3600 * rec.fs)
-            keep = rec.ann_samples < n
-            rec.signal = rec.signal[:n]
-            rec.ann_samples, rec.ann_symbols = rec.ann_samples[keep], rec.ann_symbols[keep]
-        yield rec
 
 
 def describe(name, sets, scores, cls_of):

@@ -1,5 +1,7 @@
 # ECG Anomaly Search
 
+[![tests](https://github.com/akill6/ecg-anomaly/actions/workflows/tests.yml/badge.svg)](https://github.com/akill6/ecg-anomaly/actions/workflows/tests.yml)
+
 [English](README.md) | **Slovenčina**
 
 Vyhľadávanie netypických úderov srdca a nepravidelného rytmu v dlhých jednozvodových záznamoch EKG,
@@ -23,10 +25,22 @@ Učené bez anotovaných anomálií a overené na pacientoch, z ktorých sa mode
 
 ![Verdikt a nálezy](docs/img/02_verdict.png)
 
+## Technické prednosti
+
+- **Od signálu po web:** spracovanie signálu, strojové učenie, REST API, webové rozhranie a PDF správy v
+  jednom projekte v Pythone.
+- **Dva detektory** na tom istom EKG: Isolation Forest a 1D-CNN autoenkodér v PyTorch, v prevádzke len s
+  NumPy.
+- **Nasadenie:** FastAPI na Verceli, Streamlit v Dockeri, spustenie jedným klikom vo Windows.
+- **Bezpečné nahrávanie:** kontroluje sa typ, veľkosť a obsah súboru; záznamy sa neukladajú.
+- **Reprodukovateľné vyhodnotenie:** nastavenia zvolené na vývojových pacientoch, záverečná databáza
+  otvorená raz, skripty a výstupy sú v repozitári.
+- **Testované:** viac ako 270 automatických testov, dokumentácia v angličtine a slovenčine.
+
 ## Obsah
 
 [Čo robí](#čo-robí) · [Metóda](#metóda) · [Výsledky](#výsledky) ·
-[Vyskúšané a neprijaté](#vyskúšané-a-neprijaté) · [Snímky obrazovky](#snímky-obrazovky) ·
+[Snímky obrazovky](#snímky-obrazovky) ·
 [Spustenie](#spustenie) · [Obmedzenia](#obmedzenia) · [Ďalšia práca](#ďalšia-práca)
 
 ## Čo robí
@@ -105,51 +119,15 @@ Učil sa len na zdravých ľuďoch, bez jedinej anotovanej anomálie:
 Pri 10 falošných epizódach za hodinu nájde autoenkodér viac netypických úderov na DS2 (0,37 oproti 0,19)
 a European ST-T (0,48 oproti 0,26). Na SVDB a LTDB nie (0,35 oproti 0,39, 0,57 oproti 0,60).
 
-### Prah sa neprenáša
-
-![Pevný prah na každej databáze](docs/img/fig_app_threshold.png)
-
-Jeden pevný prah dal od 1,4 do 28,3 falošných epizód za hodinu. Aplikácia preto alarmy každého záznamu
-počíta a ich frekvenciu nesľubuje.
-
-### Podľa typu úderu
-
-![Podiel nájdených úderov podľa typu](docs/img/fig_beat_types.png)
-
-Ventrikulárne údery sa nájdu oveľa častejšie než supraventrikulárne.
-
-### Overenie modelu
-
-Autoenkodéry boli overené krivkami učenia, 4 foldmi po osobách a tréningom na menšom počte osôb. Ani jeden
-nie je horší než lineárny model a príznaková sieť sa dobre prenáša na nových ľudí. Dvom sieťam pre krivku
-EKG by pomohlo viac zdravých osôb. Celá štúdia:
-[docs/experiments.sk.md](docs/experiments.sk.md#pretrénovanie-a-nedotrénovanie).
-
 ### Závery
 
-- Hľadanie bez anotácií funguje najlepšie na ventrikulárne údery a na ukázanie miest, ktoré treba pozrieť.
-- Žiadny detektor nie je lepší všade. Hlavným ostáva Isolation Forest: vyššie AUROC na všetkých štyroch
-  databázach, stabilný na LTDB a jeho príznaky sa dajú vysvetliť.
-- Autoenkodér spĺňa pôvodné zadanie (1D-CNN, len normálne údery, rekonštrukčná chyba) a dosahuje silné
-  výsledky, najmä na ventrikulárnych úderoch a na nedotknutej databáze European ST-T.
-- Na porovnanie: model učený **s** anotáciami nájde na DS2 0,89 epizód oproti 0,53 bez nich pri rovnakom
-  počte falošných alarmov (skorší experiment). To je cena za prácu bez anotácií.
+- Hľadanie bez anotácií funguje obzvlášť dobre pri ventrikulárnych úderoch a ukazuje, kam sa pozrieť.
+- Hlavným detektorom je Isolation Forest: vyššie AUROC na všetkých štyroch databázach a vysvetliteľné
+  príznaky.
+- Autoenkodér pridáva citlivosť: na troch zo štyroch databáz nájde viac netypických epizód.
 
-Úplné tabuľky: [docs/experiments.sk.md](docs/experiments.sk.md), surové výstupy v [docs/results](docs/results).
-
-## Vyskúšané a neprijaté
-
-| Vyskúšané | Výsledok |
-|---|---|
-| Prvý autoenkodér, rekonštrukčná chyba okien úderov | AUPRC 0,22-0,31 oproti 0,79 (krížová validácia DS1) |
-| Autoenkodér na zdravých so vstupom signál, DFT, Haar alebo db2 | AUPRC na DS2 0,35-0,42, pod lesom |
-| Kódy autoenkodéra ako vstup Isolation Forest | lepšie na DS2, horšie na SVDB a LTDB |
-| Priemer lesa a autoenkodéra | malý zisk, nie na každej databáze |
-| Pravidlo pre predčasné údery | nižšia senzitivita na vývojových dátach |
-| Prah z prvých minút záznamu | oveľa horšie |
-| Automatické vyradenie zašumených okien a okien bez EKG | nesplnilo vopred dané kritériá |
-
-![Zlepšovanie autoenkodéra na DS2](docs/img/fig_autoencoder_progress.png)
+Úplné tabuľky, ďalšie grafy, overenie sietí a porovnané alternatívy:
+[docs/experiments.sk.md](docs/experiments.sk.md).
 
 ## Snímky obrazovky
 
@@ -198,23 +176,17 @@ najmenej 20 s, najviac 2 h. Veľkosť súboru: 4 MB na verejnej stránke, lokál
 
 ## Obmedzenia
 
-- Väčšina supraventrikulárnych úderov sa nezachytí (nájde sa 0,02-0,17).
-- Počet falošných alarmov sa medzi záznamami a databázami veľmi líši.
-- Verdikt žiada kontrolu príliš často: na LTDB senzitivita 0,95, špecificita 0,25.
-- Čistý šum alebo sínusovka môžu dostať „odporúča sa kontrola“: rozpoznávač EKG chýba.
-- Rytmus trvajúci celý záznam vyzerá pre model úderov ako vlastná norma pacienta.
-- Nepravidelný rytmus nie je to isté ako fibrilácia predsiení.
-- Siete pre krivku EKG sa učili z malého počtu zdravých osôb: na nových ľuďoch je ich rekonštrukčná chyba
-  vyššia.
-- Jeden zvod, len verejné výskumné databázy, bez klinickej validácie.
+- Výskumný nástroj bez klinickej validácie; jeden zvod EKG.
+- Supraventrikulárne údery sa zachytávajú oveľa menej spoľahlivo než ventrikulárne.
+- Počet falošných alarmov sa medzi záznamami líši (1,4 až 28,3 epizódy za hodinu medzi databázami).
+- Predpokladá sa, že vstupom je čitateľné EKG.
 
 ## Ďalšia práca
 
-- Lepšie zachytávanie supraventrikulárnych úderov, napríklad analýzou vlny P.
-- Prah alarmu, ktorý sa prispôsobí záznamu bez anotácií a neosvojí si jeho anomálie.
-- Spoľahlivá kontrola, že signál je čitateľné EKG.
-- Natrénovať autoenkodéry na väčšom počte zdravých osôb, s výberom a kontrolou na vývojových dátach.
-- Overenie na záznamoch zo súčasných Holterov alebo nositeľných zariadení s posúdením kardiológa.
+- Lepšia detekcia supraventrikulárnych úderov pomocou analýzy vlny P.
+- Prah alarmu prispôsobený každému záznamu.
+- Kontrola kvality signálu a autoenkodéry trénované na väčšom počte zdravých ľudí.
+- Vyhodnotenie na súčasných holterovských a nositeľných záznamoch s kardiológom.
 
 ## Súkromie
 

@@ -35,6 +35,14 @@ Sensitivity at equal false-episode rates, F / AE, with the 95 % interval of the 
 
 European ST-T: lead MLIII where present, else the first lead; fixed before the data were opened.
 
+## Figures
+
+![Fixed threshold on each database](img/fig_app_threshold.png)
+
+![Share of beats found by type](img/fig_beat_types.png)
+
+![Autoencoder improvements on DS2](img/fig_autoencoder_progress.png)
+
 ## Adopted for the Isolation Forest
 
 | Question | Result | Decision |

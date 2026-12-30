@@ -10,17 +10,20 @@ LTDB is not touched.
 
 import argparse
 import inspect
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "research"))  # research modules
-
 import numpy as np
-from phase26_two_autoencoders import feature_autoencoder, features
-from phase28_context_ae import build_set, records_of, train
-from prepare_healthy import DEMO_RECORD, load_slice
 
 from ecg_anomaly.data.mitbih import DS1, DS2, PACED
+from ecg_anomaly.deep.context import (
+    DEMO_RECORD,
+    build_set,
+    feature_autoencoder,
+    features,
+    load_slice,
+    records_of,
+    train,
+)
 from ecg_anomaly.deep.data import split_records
 from ecg_anomaly.demo.core import NORM, WINDOW
 from ecg_anomaly.demo.deep import DeepDetector, save_deep

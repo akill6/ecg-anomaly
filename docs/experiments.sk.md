@@ -35,6 +35,14 @@ Senzitivita pri rovnakom počte falošných epizód, F / AE, s 95 % intervalom r
 
 European ST-T: zvod MLIII, ak je, inak prvý; určené pred otvorením dát.
 
+## Grafy
+
+![Pevný prah na každej databáze](img/fig_app_threshold.png)
+
+![Podiel nájdených úderov podľa typu](img/fig_beat_types.png)
+
+![Zlepšovanie autoenkodéra na DS2](img/fig_autoencoder_progress.png)
+
 ## Prijaté pre Isolation Forest
 
 | Otázka | Výsledok | Rozhodnutie |
