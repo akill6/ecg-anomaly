@@ -33,7 +33,7 @@ def detect_rpeaks(
     This is meant to recover premature / low-amplitude beats.
 
     Defaults (threshold 0.25, band 3-25 Hz, search-back on) were tuned on MIT-BIH train+val
-    records (see ``scripts/phase1_tune.py``). The original settings were ``rel_threshold=0.35,
+    records (see ``scripts/research/phase1_tune.py``). The original settings were ``rel_threshold=0.35,
     band=(5, 15), searchback=False``: they missed about 21 % of V beats.
     """
     x = np.asarray(x, dtype=float)

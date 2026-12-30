@@ -30,7 +30,7 @@ FEATURE_SETS = {
 }
 CORE_SETS = tuple(FEATURE_SETS)  # the sets of the selection grid (kept fixed for reproducibility)
 # The same model with the sparsity basis of your choice (``sparsity`` / ``all`` are the DCT ones);
-# compare them with scripts/phase4_transforms.py.
+# compare them with scripts/research/phase4_transforms.py.
 for _t in TRANSFORMS[1:]:
     FEATURE_SETS[f"sparsity_{_t}"] = SPARSITY_BY[_t]
     FEATURE_SETS[f"all_{_t}"] = _BASE + SPARSITY_BY[_t]

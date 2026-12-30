@@ -1,0 +1,4 @@
+chosen on DS1: feature autoencoder size 10, weight 0.25; shape autoencoder {'input': 'dft', 'latent': 2, 'part': 'worst10', 'weight': 3.0, 'score': 'per-record'}
+
+two autoencoders (healthy only)  DS1 AUPRC 0.738 AUROC 0.949 | DS2 AUPRC 0.554 AUROC 0.844 | SVDB AUPRC 0.445 AUROC 0.838
+Isolation Forest                 DS1 AUPRC 0.735 AUROC 0.963 | DS2 AUPRC 0.589 AUROC 0.887 | SVDB AUPRC 0.587 AUROC 0.891

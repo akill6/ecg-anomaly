@@ -111,7 +111,7 @@ def test_final_script_lock_blocks_second_run(tmp_path, monkeypatch):
     import sys
 
     spec = importlib.util.spec_from_file_location(
-        "phase3_final", pathlib.Path(__file__).parents[1] / "scripts" / "phase3_final.py")
+        "phase3_final", pathlib.Path(__file__).parents[1] / "scripts" / "research" / "phase3_final.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     (tmp_path / "final_done.lock").write_text("2026-01-01 configs={}", encoding="utf8")

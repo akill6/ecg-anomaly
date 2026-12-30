@@ -1,0 +1,17 @@
+European ST-T (90 records)
+  at the app's threshold        forest   autoencoder
+  sensitivity                    0.715         0.699
+  specificity                    0.984         0.990
+  precision                      0.220         0.308
+  f1                             0.337         0.428
+  recall_S                       0.149         0.085
+  recall_V                       0.881         0.880
+  recall_F                       0.729         0.693
+  episode_sensitivity            0.776         0.778
+  false_episodes_per_hour        28.283        25.061
+  auroc                          0.975         0.955
+  auprc                          0.323         0.478
+  sensitivity at equal false episodes per hour:
+  at most 5/h                    0.125         0.329   autoencoder - forest 95 % [+0.054, +0.424]
+  at most 10/h                   0.260         0.475   autoencoder - forest 95 % [+0.073, +0.410]
+  at most 20/h                   0.548         0.652   autoencoder - forest 95 % [+0.026, +0.188]

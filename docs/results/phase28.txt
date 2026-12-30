@@ -1,0 +1,11 @@
+All settings chosen on DS1. wide: {'latent': 16, 'part': 'centre', 'weight': 0.0, 'score': 'per-record'}; masked: {'latent': 8, 'part': 'centre', 'weight': 0.0, 'score': 'per-record'}
+
+wide + masked + features           | DS2 AUPRC 0.609 AUROC 0.833 | SVDB AUPRC 0.540 AUROC 0.852 | DS1 AUPRC 0.710  (wide + 0.5 masked; features size 6, weight 0.5)
+wide + features                    | DS2 AUPRC 0.582 AUROC 0.828 | SVDB AUPRC 0.527 AUROC 0.852 | DS1 AUPRC 0.709  (wide; features size 3, weight 0.5)
+masked + features                  | DS2 AUPRC 0.602 AUROC 0.828 | SVDB AUPRC 0.525 AUROC 0.836 | DS1 AUPRC 0.698  (masked; features size 6, weight 0.25)
+wide + masked                      | DS2 AUPRC 0.562 AUROC 0.785 | SVDB AUPRC 0.465 AUROC 0.779 | DS1 AUPRC 0.671  (wide + 2.0 masked)
+masked                             | DS2 AUPRC 0.542 AUROC 0.779 | SVDB AUPRC 0.448 AUROC 0.771 | DS1 AUPRC 0.664  (masked)
+wide                               | DS2 AUPRC 0.483 AUROC 0.766 | SVDB AUPRC 0.419 AUROC 0.752 | DS1 AUPRC 0.635  (wide)
+Isolation Forest                   | DS2 AUPRC 0.584 AUROC 0.889 | SVDB AUPRC 0.585 AUROC 0.891 | DS1 AUPRC 0.735
+
+chosen on DS1: wide + masked + features

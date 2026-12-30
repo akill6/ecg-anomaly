@@ -2,164 +2,233 @@
 
 **English** | [Slovenčina](README.sk.md)
 
-Label-free search for atypical beats and irregular rhythm in long single-lead ECG recordings.
-Author: **Anzhelika Nikolaieva**. It continues the bachelor's thesis
-[signal-sparsity-dot](https://github.com/akill6/signal-sparsity-dot) (MATLAB, sparsity of ECG in
-DFT / DCT / DWT domains), now in Python.
+Search for atypical heartbeats and irregular rhythm in long single-lead ECG recordings, learned
+**without annotations**. Web app, public API and local app in Python.
 
-> **This is a research project, not a medical device.** It gives hints for a specialist, not a
-> diagnosis. It misses many supraventricular beats: "nothing found" does not mean "healthy".
+**Live demo:** https://ecg-anomaly.vercel.app · **Author:** Anzhelika Nikolaieva
 
-- [How the application is built](docs/architecture.md)
-- [Experiments: what was adopted and what was not](docs/experiments.md)
+> **Research project, not a medical device.** It points a specialist to places worth reading. It misses
+> most supraventricular beats: "nothing found" does not mean "healthy".
+
+## Key results
+
+Learned without labelled anomalies and checked on patients the models did not learn from:
+
+- **AUROC 0.975** (Isolation Forest) and **0.955** (autoencoder) on European ST-T, 90 records opened once,
+  after all choices were made.
+- **AUROC 0.97** (Isolation Forest) on the long-term database LTDB, with 1.4 false alarm episodes per hour.
+- The autoencoder, trained only on healthy people, finds **83 % of atypical episodes** on the MIT-BIH test
+  patients (at 18.7 false episodes per hour).
+- Working web page, REST API, Streamlit app and PDF report.
+
+![Verdict and findings](docs/img/02_verdict.png)
+
+## Contents
+
+[What it does](#what-it-does) · [Method](#method) · [Results](#results) ·
+[Tried and not adopted](#tried-and-not-adopted) · [Screenshots](#screenshots) · [Run it](#run-it) ·
+[Limitations](#limitations) · [Future work](#future-work)
 
 ## What it does
 
-- Reads CSV, TXT or `.npy` recordings and shows how the file was understood.
-- Marks clusters of atypical beats and stretches of irregular rhythm, strongest first.
+- Reads CSV, TXT or `.npy` and says how the file was understood.
+- Gives a verdict: review recommended or no notable findings.
+- Lists clusters of atypical beats and stretches of irregular rhythm, strongest first.
 - Shows the ECG around each finding; the reader confirms or dismisses it.
-- Says where the signal is missing or possibly unreadable.
+- Reports where the signal is missing or possibly unreadable.
 - Exports alarm episodes (CSV) and a PDF report.
+- Lets two detectors be compared on the same ECG: Isolation Forest and a 1D-CNN autoencoder.
+
+The project continues the bachelor's thesis
+[signal-sparsity-dot](https://github.com/akill6/signal-sparsity-dot) (MATLAB: sparsity of ECG in the DFT,
+DCT and DWT domains).
+
+## Method
+
+```mermaid
+flowchart LR
+  A[ECG file] --> B[Checks, gaps,<br/>250 Hz] --> C[SciPy filters<br/>0.5-40 Hz] --> D[R peaks]
+  D --> E[29 features<br/>per beat] --> F[Isolation Forest]
+  D --> G[Beat windows] --> H[1D-CNN<br/>autoencoders]
+  E --> H
+  F --> I[Alarm episodes,<br/>rhythm, verdict, PDF]
+  H --> I
+```
+
+| Stage | What is used |
+|---|---|
+| Cleaning | SciPy Butterworth filters, zero phase: high-pass 0.5 Hz, low-pass 40 Hz |
+| Beats | Pan-Tompkins style R-peak detector with search-back |
+| Spectral analysis | Sparsity of each beat in DCT, DFT, DWT Haar or DWT db2 (selectable) |
+| Main detector | Five Isolation Forests on 29 rhythm, shape, sparsity and template features |
+| Research detector | PyTorch 1D-CNN autoencoders trained only on normal beats of healthy people; the score is the reconstruction error |
+| Irregular rhythm | Variability of RR intervals in 30 s windows |
+
+**What "without labels" means here.** Neither detector is fitted with annotations of atypical beats.
+The autoencoders learn from beats marked normal in healthy subjects. Annotations of the development
+patients (DS1) were used to choose settings, the alarm threshold and the verdict rule.
+
+Details: [docs/architecture.md](docs/architecture.md).
+
+## Results
+
+Both detectors are frozen and use the threshold set in advance for 10 false alarm episodes per hour on
+development patients. F = Isolation Forest, AE = autoencoder.
+
+| Database (records) | AUPRC F / AE | AUROC F / AE | Atypical episodes found F / AE | False episodes per hour F / AE |
+|---|---|---|---|---|
+| MIT-BIH DS2 (22) | 0.590 / 0.610 | 0.887 / 0.833 | 0.70 / 0.83 | 13.1 / 18.7 |
+| SVDB (78) | 0.587 / 0.540 | 0.891 / 0.852 | 0.54 / 0.67 | 6.2 / 10.4 |
+| LTDB (7, first 4 h) | 0.857 / 0.824 | 0.971 / 0.959 | 0.60 / 0.68 | 1.4 / 26.1 |
+| European ST-T (90) | 0.323 / 0.478 | 0.975 / 0.955 | 0.78 / 0.78 | 28.3 / 25.1 |
+
+DS2 and SVDB were looked at several times during development. **European ST-T was never used for any
+choice and was opened once**, so it is the cleanest check.
+
+### Autoencoder highlights
+
+Learned only from healthy people, without a single labelled anomaly:
+
+- **Finds more atypical episodes** than the Isolation Forest at the fixed threshold: 0.83 against 0.70 on
+  DS2, 0.67 against 0.54 on SVDB, 0.68 against 0.60 on LTDB, equal (0.78) on European ST-T. On the first
+  three this comes with more false alarms.
+- **Strong on ventricular beats:** 0.79 found on DS2 (forest 0.46), 0.88 on European ST-T.
+- **Ahead on the untouched database:** on European ST-T, AUPRC 0.48 against 0.32, and higher sensitivity
+  at 5, 10 and 20 false alarms per hour.
+
+### At the same number of false alarms
+
+![Sensitivity at equal false-alarm rates](docs/img/fig_equal_alarms.png)
+
+At 10 false episodes per hour the autoencoder finds more atypical beats on DS2 (0.37 against 0.19) and
+European ST-T (0.48 against 0.26). On SVDB and LTDB it does not (0.35 against 0.39, 0.57 against 0.60).
+
+### The threshold does not transfer
+
+![Fixed threshold on each database](docs/img/fig_app_threshold.png)
+
+One fixed threshold gave from 1.4 to 28.3 false episodes per hour. The app therefore counts the alarms
+of each recording and does not promise a rate.
+
+### By beat type
+
+![Share of beats found by type](docs/img/fig_beat_types.png)
+
+Ventricular beats are found far more often than supraventricular ones.
+
+### Model validation
+
+The autoencoders were checked with learning curves, 4-fold splits by person and smaller training sets.
+None is worse than a linear model, and the feature network generalises well to new people. The two
+waveform networks would benefit from more healthy subjects. Full study:
+[docs/experiments.md](docs/experiments.md#over--and-underfitting).
+
+### Conclusions
+
+- Label-free search works best for ventricular beats and for showing a reader where to look.
+- Neither detector is better everywhere. The Isolation Forest stays the main one: higher AUROC on all
+  four databases, stable on LTDB, and its features can be explained.
+- The autoencoder fulfils the original task (1D-CNN, normal beats only, reconstruction error) and performs
+  strongly, above all on ventricular beats and on the untouched European ST-T database.
+- For comparison, a model trained **with** labels finds 0.89 of episodes on DS2 against 0.53 without
+  them at the same false-alarm rate (early experiment): that is the price of working without labels.
+
+Full tables: [docs/experiments.md](docs/experiments.md), raw outputs in [docs/results](docs/results).
+
+## Tried and not adopted
+
+| Tried | Outcome |
+|---|---|
+| First autoencoder, reconstruction error of beat windows | AUPRC 0.22-0.31 against 0.79 (DS1 cross-validation) |
+| Healthy-only autoencoder with signal, DFT, Haar or db2 input | DS2 AUPRC 0.35-0.42, below the forest |
+| Autoencoder codes given to the Isolation Forest | better on DS2, worse on SVDB and LTDB |
+| Average of forest and autoencoder | small gain, not on every database |
+| Rule for premature beats | lower sensitivity on development data |
+| Thresholds from the first minutes of a recording | much worse |
+| Automatic rejection of noisy or non-ECG windows | failed the criteria fixed in advance |
+
+![Autoencoder improvements on DS2](docs/img/fig_autoencoder_progress.png)
 
 ## Screenshots
 
-### Start screen (public site mode)
-![Start screen](docs/img/01_start.png)
+**Start page**
+![Start page](docs/img/01_start.png)
 
-### A demo recording is chosen: verdict
-![Verdict](docs/img/02_demo_verdict.png)
+**Findings and the ECG around them**
+![Findings](docs/img/03_review.png)
 
-### Findings and the ECG around them
-![Findings and ECG](docs/img/03_findings_and_ecg.png)
+**Whole recording**
+![Whole recording](docs/img/04_recording.png)
 
-### The whole recording
-![Overview](docs/img/04_whole_recording.png)
+**Comparison of the two detectors (record 119)**
+![Comparison](docs/img/05_compare.png)
 
-### Table of alarm episodes and the report
-![Table and report](docs/img/05_table_and_report.png)
+**Irregular rhythm (AFDB 04015)**
+![Irregular rhythm](docs/img/06_irregular.png)
 
-### Advanced settings
-<img src="docs/img/06_advanced_settings.png" alt="Advanced settings" width="300">
+**Healthy subject (NSRDB 16265)**
+![No notable findings](docs/img/07_healthy.png)
 
-### Irregular rhythm (AFDB 04015)
-![Verdict, irregular rhythm](docs/img/07_irregular_rhythm.png)
-![ECG, irregular rhythm](docs/img/08_irregular_ecg.png)
-![Overview, irregular rhythm](docs/img/09_irregular_overview.png)
+**Uploaded file**
+![Uploaded file](docs/img/08_own_file.png)
 
-### A healthy subject (NSRDB 16265)
-![No notable findings](docs/img/10_healthy.png)
+**PDF report**
 
-### An uploaded file
-![Uploaded file](docs/img/11_own_file.png)
-
-### More of the interface
-
-**Demo recordings**
-
-<img src="docs/img/15_demo_list.png" alt="Demo recordings" width="280">
-
-**Choice of method (sparsity basis)**
-
-<img src="docs/img/16_method_list.png" alt="Choice of method (sparsity basis)" width="280">
-
-**How to read a comma**
-
-<img src="docs/img/17_comma_list.png" alt="How to read a comma" width="280">
-
-**Choosing the ECG column; sampling rate taken from the time column**
-
-![Choosing the ECG column; sampling rate taken from the time column](docs/img/18_columns_and_rate.png)
-
-**The app asks when a comma is ambiguous**
-
-![The app asks when a comma is ambiguous](docs/img/19_comma_question.png)
-
-**A file without ECG is rejected**
-
-![A file without ECG is rejected](docs/img/20_error.png)
-
-**Missing signal is listed and not analysed**
-
-![Missing signal is listed and not analysed](docs/img/21_missing_signal.png)
-![Missing signal is listed and not analysed](docs/img/22_missing_overview.png)
-
-**Warning about a possibly noisy signal**
-
-![Warning about a possibly noisy signal](docs/img/23_noisy.png)
-
-**Review marks: confirmed and not relevant**
-
-![Review marks: confirmed and not relevant](docs/img/24_review_marks.png)
-
-**10 s window**
-
-![10 s window](docs/img/25_window_10s.png)
-
-### PDF report
-<img src="docs/img/12_report_page1.png" alt="Report, first page" width="500">
-
-![Report, ECG of the findings](docs/img/13_report_overview.png)
-![Report, next page](docs/img/14_report_finding.png)
+<img src="docs/img/09_report_summary.png" alt="Report summary" width="400"> <img src="docs/img/10_report_ecg.png" alt="Report ECG" width="400">
 
 ## Run it
 
-Requires Python 3.12.
+Python 3.12.
 
 ```bash
 git clone https://github.com/akill6/ecg-anomaly.git
 cd ecg-anomaly
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-api.txt
 pip install -e . --no-deps
-streamlit run scripts/app.py --server.address localhost
+python -m uvicorn ecg_anomaly.web.api:app --app-dir src     # web page and API: http://127.0.0.1:8000
+streamlit run scripts/app.py --server.address localhost     # local app, larger files
 ```
 
-- **Windows:** after installing, double-click `start.bat`.
-- **Docker:** `docker compose up --build`, then open http://localhost:8501. The image fits the detectors itself, so
-  `data/processed` must exist first (see [rebuilding](docs/architecture.md#rebuilding-and-testing)).
-- **Public site:** deploy `public_app.py` (adds consent, strict upload checks and limits).
+Docker, Windows and Vercel: [docs/deployment.md](docs/deployment.md). API: [docs/api.md](docs/api.md).
 
-**Files:** one ECG column (time or counter columns are recognised), default sampling rate 250 Hz.
-On the public site: up to 30 MB and 2 hours; for longer recordings run it locally.
-
-## Main results
-
-Unsupervised detector as used in the app, on patients not used to fit it (threshold set for
-10 false alarms per hour on development data):
-
-| Database | Beat AUROC | Episode sensitivity | Real false alarms per hour |
-|---|---|---|---|
-| MIT-BIH DS2 | 0.885 | 0.71 | 13.1 |
-| SVDB | 0.886 | 0.55 | 6.5 |
-| LTDB (looked at once) | - | 0.70 | 5.4 |
-
-A supervised reference (trained with labels) does much better on DS2 (episode sensitivity 0.89 against
-0.53 at the same false-alarm rate): that is the price of working without labels.
-More, including the weak points, in [docs/experiments.md](docs/experiments.md).
+**Input:** one ECG column (time and counter columns are recognised), 250 Hz unless stated, at least 20 s,
+at most 2 h. File size: 4 MB on the public site, 30 MB locally by default.
 
 ## Limitations
 
-- Many supraventricular (S) beats are missed.
-- The overall verdict asks for review too often: on LTDB sensitivity 0.95 but specificity only 0.25.
-- A rhythm that lasts the whole recording is the patient's own "normal" for the beat model; only the
-  separate irregular-rhythm rule can find it.
+- Most supraventricular beats are missed (0.02-0.17 found).
+- The number of false alarms differs greatly between recordings and databases.
+- The verdict asks for review too often: on LTDB sensitivity 0.95, specificity 0.25.
+- Pure noise or a sine wave can be reported as "review recommended": there is no ECG recogniser.
+- A rhythm lasting the whole recording looks like the patient's own normal to the beat model.
 - Irregular rhythm is not the same as atrial fibrillation.
-- Evaluated on public research databases only, never clinically validated.
+- The waveform autoencoders learned from few healthy people: their reconstruction error is higher on new
+  people.
+- One lead, public research databases only, never clinically validated.
 
-## Privacy and security
+## Future work
 
-Locally nothing leaves the computer. The public site analyses a file in memory and does not save it
-with its own code, but the file does travel to a third-party server (USA): upload only anonymised data.
-Uploads are limited to plain numeric tables. There is no protection against mass requests.
+- Better detection of supraventricular beats, for example with P-wave analysis.
+- An alarm threshold that adapts to a recording without labels and without learning its anomalies.
+- A reliable check that the signal is a readable ECG.
+- Train the autoencoders on more healthy people, chosen and checked on development data.
+- Evaluation on recordings from current Holter or wearable devices, reviewed by a cardiologist.
+
+## Privacy
+
+Run locally, nothing leaves the computer. The public site sends the file to a server (Vercel, Frankfurt),
+analyses it in memory and does not store it: upload only anonymised recordings.
 
 ## Project layout
 
 ```
-public_app.py   entry of the public site
-scripts/        app.py (the application), build_detector.py, evaluation scripts phase*.py, check_fit.py
-src/ecg_anomaly data, preprocessing, beats, sparsity, features, models, stream, deep, demo, evaluation
-models/         fitted detectors (DCT, DFT, Haar, db2)
-demo_data/      five demo recordings
-tests/          automated tests (pytest)
+src/ecg_anomaly/     library: preprocessing, beats, features, stream, deep, demo, web (API and page)
+scripts/             app.py, build and deploy tools
+scripts/research/    experiments behind every number in docs/experiments.md
+models/              fitted detectors
+demo_data/           five demo recordings
+docs/                documentation, figures, result files
+tests/               pytest
 ```
 
 ## Licence

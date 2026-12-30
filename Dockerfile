@@ -1,6 +1,7 @@
 # ECG Anomaly Search: one image, runs the app on port 8501.
+#   python scripts/make_demo_data.py          (once: demo recordings in demo_data/, shipped in the image)
 #   docker build -t ecg-anomaly .            (needs data/processed next to this file; 5-10 minutes)
-#   docker run --rm -p 8501:8501 ecg-anomaly
+#   docker run --rm -p 127.0.0.1:8501:8501 ecg-anomaly   (this computer only)
 # The detectors are fitted INSIDE the build (same scikit-learn as at run time, so the saved models
 # always load); the development data is only in the build stage and is not part of the final image.
 
@@ -20,6 +21,9 @@ RUN python scripts/build_detector.py --features data/processed --out /models --t
 FROM base AS runtime
 COPY scripts ./scripts
 COPY --from=builder /models ./models
+# research mode: trained beforehand with PyTorch, the image needs NumPy only
+COPY models/detector_deep.npz ./models/
+COPY demo_data ./demo_data
 RUN useradd --create-home app && chown -R app /app
 USER app
 ENV ECG_MODELS=/app/models

@@ -1,62 +1,62 @@
-# Ako je aplikácia postavená
+# Architektúra
 
 [English](architecture.md) | **Slovenčina**
 
-## Tok dát
+## Tok údajov
 
 ```mermaid
 flowchart TD
-  A[CSV / TXT / npy] --> B[Kontrola a čítanie súboru<br/>upload_check.py, io.py]
-  B --> C[Výpadky a rovná čiara<br/>gaps.py] --> D[Prevzorkovanie na 250 Hz]
-  D --> E[Filter 0,5-40 Hz] --> F[R-vrcholy] --> G[29 príznakov na úder]
-  G --> H[Škálovanie podľa pacienta<br/>predošlých 300 úderov] --> I[5 lesov Isolation Forest<br/>priemerné skóre]
-  I --> J[Prah -> poplašné epizódy]
-  F --> K[Nepravidelný rytmus<br/>30 s okná RR]
-  D --> L[Upozornenie na kvalitu signálu]
-  J --> M[Zhrnutie a verdikt<br/>summary.py]
-  K --> M
-  L --> M
-  M --> N[Obrazovka Streamlit, CSV, PDF]
+  A[CSV / TXT / npy] --> B[Kontrola a čítanie súboru] --> C[Medzery, prevzorkovanie na 250 Hz]
+  C --> D[Filter 0,5-40 Hz] --> E[R vrcholy] --> F[29 príznakov na úder]
+  F --> G[Škálovanie podľa 300 predošlých úderov] --> H[5 lesov Isolation Forest]
+  E --> I[Ansámbel autoenkodérov]
+  H --> J[Alarmové epizódy]
+  I --> J
+  E --> K[Nepravidelný rytmus]
+  J --> L[Zhrnutie a verdikt]
+  K --> L
+  L --> M[Web / API / Streamlit, CSV, PDF]
 ```
 
 ## Kroky
 
-1. **Čítanie** (`demo/io.py`): zistí oddeľovač, desatinnú čiarku, hlavičku a časové stĺpce; pýta sa
-   iba vtedy, keď má čiarka dva možné významy.
-2. **Výpadky** (`stream/gaps.py`): do 0,02 s sa interpolujú; chýbajúce vzorky alebo rovná čiara od
-   1 s sa neanalyzujú (s rezervou 2 s) a aplikácia ich vypíše.
-3. **Filtrácia** (`preprocessing/filters.py`): horný priepust 0,5 Hz, dolný 40 Hz, bez fázového posunu.
-4. **R-vrcholy** (`beats/rpeaks.py`): postup typu Pan-Tompkins so spätným hľadaním. Na MIT-BIH (bez
-   stimulovaných záznamov) vynechal 324 zo 100 733 anotovaných úderov.
-5. **Údery**: okno od 0,25 s pred R-vrcholom po 0,45 s za ním.
-6. **Príznaky** (29): 11 rytmických (RR intervaly), 8 tvarových, 3 riedkostné (zvolená báza: DCT, DFT,
-   Haar alebo db2), 2 pre P-vlnu, 5 porovnaní s vlastnou šablónou pacienta.
-7. **Škálovanie**: amplitúdové príznaky sa škálujú podľa predošlých 300 úderov pacienta, takže funguje
-   aj na živom signáli. Model sa na zázname používateľa nikdy nedotrénuje.
-8. **Model**: päť lesov Isolation Forest (200 stromov, rôzne semienka), skóre sa spriemeruje.
-   Natrénované bez anotácií na 51 477 úderoch z MIT-BIH DS1. Prah zodpovedá zvolenému počtu falošných
-   poplašných epizód za hodinu, meranému mimo trénovacej časti.
-9. **Nepravidelný rytmus** (`stream/af.py`): okná 30 s s krokom 5 s; nepravidelné, ak normalizovaný
-   MAD rozdielov susedných RR prekročí 0,084.
-10. **Verdikt** (`demo/summary.py`): „Review recommended“, ak aspoň 5 poplašných úderov tvorí zhluk
-    (medzery do 30 s) alebo je nepravidelných aspoň 20 % analyzovaného času. Zašumené údery sa nerátajú.
-11. **Upozornenie na signál** (`stream/noise_warning.py`): 10 s okná so špicatosťou < 6 a koreláciou
-    úderov < 0,90; 10-minútový úsek sa hlási pri viac ako 30 % takých okien. Výsledky nemení.
+1. **Čítanie** (`demo/io.py`, `demo/upload_check.py`): len číselné tabuľky; rozpozná oddeľovač, desatinnú
+   čiarku, hlavičku a časové stĺpce.
+2. **Medzery** (`stream/gaps.py`): výpadky do 0,02 s sa interpolujú; chýbajúce vzorky alebo rovná čiara
+   od 1 s sa neanalyzujú a oznámia sa.
+3. **Filtrácia** (`preprocessing/filters.py`): horná priepust 0,5 Hz, dolná 40 Hz, nulová fáza.
+4. **R vrcholy** (`beats/rpeaks.py`): štýl Pan-Tompkins so spätným hľadaním. Na MIT-BIH bez záznamov so
+   stimulátorom vynechal 324 zo 100 733 anotovaných úderov.
+5. **Príznaky** (29): 11 rytmu, 8 tvaru, 3 riedkosti (DCT, DFT, Haar alebo db2), 2 vlny P, 5 porovnaní
+   s vlastnou šablónou pacienta. Amplitúdové príznaky sa škálujú kauzálne podľa 300 predošlých úderov.
+6. **Isolation Forest** (hlavný): päť lesov po 200 stromov, priemerné skóre, natrénované na 51 477 úderoch
+   MIT-BIH DS1 bez anotácií.
+7. **Autoenkodéry** (výskumný režim, `demo/deep.py`): trénované v PyTorch na normálnych úderoch zdravých
+   ľudí (MIT-BIH Normal Sinus Rhythm; záznam 16265 je vyhradený pre ukážku). Skóre =
+   log(široký) + 0,5 log(maskovaný) + 0,5 log(príznaky): chyba stredného úderu videného v 2,4 s kontexte;
+   chyba úderu obnoveného len zo susedov; chyba na 29 príznakoch. Na vyhodnotenie stačí NumPy.
+8. **Prah alarmu**: pevný, nastavený na 10 falošných epizód za hodinu na DS1.
+9. **Nepravidelný rytmus** (`stream/af.py`): 30 s okná s krokom 5 s; nepravidelné, keď normalizovaná
+   mediánová absolútna odchýlka rozdielov RR prekročí 0,084.
+10. **Verdikt** (`demo/summary.py`): kontrola, ak aspoň 5 alarmových úderov tvorí zhluk alebo aspoň 20 %
+    analyzovaného času je nepravidelných. Zašumené údery sa nepočítajú. Pravidlo bolo kalibrované len pre
+    les.
 
-## Aplikácia a ochrana
+## Rozhrania
 
-- `scripts/app.py` je rozhranie v Streamlit; výpočty sú v `src/ecg_anomaly` a majú testy.
-- `public_app.py` zapína verejný režim: súhlas pred nahraním; iba `.csv`, `.txt`, `.npy` s číslami;
-  30 MB, 2 h, limit veľkosti tabuľky; naraz jeden náročný výpočet; výsledky návštevníkov nejdú do
-  spoločnej pamäte; vnútorné chyby sú skryté; text zo súboru sa zobrazuje len ako obyčajný text.
-- Súbory detektorov sú pickle; aplikácia načíta iba vlastné súbory projektu.
+| Rozhranie | Vstupný bod | Použitie |
+|---|---|---|
+| Web a API | `src/ecg_anomaly/web/api.py` | verejná stránka, integrácia |
+| Streamlit | `scripts/app.py` | lokálne použitie, väčšie súbory |
 
-## Zostavenie a testovanie
+Kód analýzy je spoločný.
 
-```bash
-python scripts/download_data.py --db mitdb --dest data/raw/mitdb
-python scripts/phase2_build_features.py
-python scripts/build_detector.py --features data/processed --out models
-pip install pytest && pytest
-python scripts/e2e_app.py     # test v prehliadači, vyžaduje playwright
-```
+## Ochrana verejnej stránky
+
+- Súhlas pred nahraním; len `.csv`, `.txt`, `.npy` s číslami.
+- Limity na veľkosť súboru, tabuľky a dĺžku záznamu; vždy jedna analýza.
+- Program neukladá nahrané súbory ani výsledky; chybové hlásenia neobsahujú vnútorné údaje.
+- Bezpečnostné hlavičky, žiadny cross-origin prístup, žiadne kľúče ani tajomstvá.
+- Limit počtu požiadaviek vo firewalle hostingu.
+- Súbory detektorov sú pickle alebo obyčajné polia vytvorené týmto projektom; nahrané súbory sa nikdy
+  nedeserializujú.

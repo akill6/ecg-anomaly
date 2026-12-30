@@ -1,0 +1,48 @@
+DS1 sensitivity at 10 false episodes/h:
+  app features: 0.485
+  latent: 0.035
+  latent, relative: 0.145
+  features + latent: 0.523
+  features + latent, relative: 0.405
+chosen on DS1: features + latent
+
+DS2 (22 records)                app features         new
+  auroc                              0.888         0.892
+  auprc                              0.588         0.629
+  sensitivity                        0.182         0.308
+  precision                          0.750         0.833
+  f1                                 0.294         0.450
+  recall_S                           0.048         0.069
+  recall_V                           0.279         0.479
+  recall_F                           0.029         0.031
+  episode_sensitivity                0.516         0.656
+  false_episodes_per_hour            9.607         9.788
+  sensitivity new - baseline, 95 %: [+0.022, +0.296]
+
+SVDB (78 records)                app features         new
+  auroc                              0.893         0.846
+  auprc                              0.592         0.543
+  sensitivity                        0.402         0.328
+  precision                          0.699         0.709
+  f1                                 0.510         0.448
+  recall_S                           0.196         0.143
+  recall_V                           0.656         0.556
+  recall_F                           0.130         0.043
+  episode_sensitivity                0.682         0.603
+  false_episodes_per_hour           10.000         9.795
+  sensitivity new - baseline, 95 %: [-0.106, -0.042]
+
+LTDB (7 records)                app features         new
+  auroc                              0.972         0.942
+  auprc                              0.860         0.791
+  sensitivity                        0.612         0.464
+  precision                          0.900         0.910
+  f1                                 0.729         0.614
+  recall_S                           0.067         0.045
+  recall_V                           0.639         0.487
+  recall_F                           0.321         0.165
+  episode_sensitivity                0.736         0.617
+  false_episodes_per_hour            9.964         9.786
+  sensitivity new - baseline, 95 %: [-0.186, -0.095]
+
+VERDICT by the rule fixed in advance: NOT ACCEPTED {'DS2': True, 'SVDB': False, 'LTDB': False}

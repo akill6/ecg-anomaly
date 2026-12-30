@@ -96,7 +96,7 @@ def window_labels(windows: pd.DataFrame, rhythms: dict) -> pd.DataFrame:
 
 AF_FEATURE = "mad_rel"
 AF_THRESHOLD = 0.084    # chosen on the development records (MIT-BIH DS1, out-of-fold) for about
-                        # 2 false alarm episodes per hour; see scripts/phase14_af.py
+                        # 2 false alarm episodes per hour; see scripts/research/phase14_af.py
 
 
 def merge_windows(windows: pd.DataFrame, alarm) -> pd.DataFrame:

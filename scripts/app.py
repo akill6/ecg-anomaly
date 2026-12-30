@@ -29,6 +29,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from ecg_anomaly.demo import analyze, plot_alarms, plot_overview, summarize  # noqa: E402
+from ecg_anomaly.demo.deep import expected_beats, load_deep  # noqa: E402
+from ecg_anomaly.demo.plot import plot_expected  # noqa: E402
 from ecg_anomaly.demo.io import parse_signal, time_columns, time_rate  # noqa: E402
 from ecg_anomaly.demo.report import DISCLAIMER, STATUS, build_report_pdf  # noqa: E402
 from ecg_anomaly.demo.store import load_detector  # noqa: E402
@@ -39,7 +41,12 @@ PUBLIC = os.environ.get("ECG_PUBLIC") == "1"      # set by public_app.py: a site
 
 MODELS = Path(os.environ.get("ECG_MODELS", "models"))
 DEMO_DIR = Path(os.environ.get("ECG_DEMO_DATA", "demo_data"))      # made by scripts/make_demo_data.py
+TARGET = 10.0     # fixed alarm threshold: false alarm episodes per hour on the development data
 METHODS = {"dct": "DCT (default)", "dft": "DFT", "haar": "DWT Haar", "db2": "DWT db2"}
+DEEP_FILE = MODELS / "detector_deep.npz"          # made by scripts/build_deep_detector.py
+NAMES = {**METHODS, "deep": "Autoencoder (research)"}
+MODES = {"forest": "Isolation Forest (main)", "deep": "Autoencoder (research mode)",
+         "both": "Compare both"}
 
 st.set_page_config(page_title="ECG Anomaly Search", layout="wide")
 st.markdown("""
@@ -55,6 +62,8 @@ st.markdown("""
 
 @st.cache_resource(show_spinner="Loading the detector ...")
 def get_detector(method: str):
+    if method == "deep":
+        return load_deep(DEEP_FILE)
     return load_detector(MODELS / f"detector_{method}.pkl")
 
 
@@ -91,11 +100,11 @@ def run(key: str, _signal, fs: float, method: str, target: float):
 
 def run_private(key: str, signal, fs: float, method: str, target: float):
     """A visitor's own file: the result is kept for this visit only, never in the shared cache."""
-    if st.session_state.get("own_key") != key:
+    slot = "own_deep" if method == "deep" else "own_forest"      # both are kept while comparing
+    if st.session_state.get(slot, (None, None))[0] != key:
         with st.spinner("Analysing the recording ..."):
-            st.session_state["own_result"] = compute(signal, fs, method, target)
-        st.session_state["own_key"] = key
-    return st.session_state["own_result"]
+            st.session_state[slot] = (key, compute(signal, fs, method, target))
+    return st.session_state[slot][1]
 
 
 @st.cache_data
@@ -173,6 +182,7 @@ def file_picked() -> None:
 
 # ---------------------------------------------------------------- sidebar: recording and settings
 signal, name, fs, read_note = None, "", 250.0, None
+data_source = ""          # filled for demo recordings only
 with st.sidebar:
     st.header("Recording")
     agreed = True
@@ -191,19 +201,26 @@ with st.sidebar:
         demo_id = st.selectbox("Or try a demo recording", [None, *demos],
                                format_func=lambda i: "None" if i is None else demos[i]["title"],
                                key="demo_id", on_change=demo_picked)
+    mode, compare = "forest", False
+    if DEEP_FILE.exists():
+        mode = st.radio("Detector", list(MODES), format_func=MODES.get, key="mode")
+        compare = mode == "both"          # the verdict and the findings stay with the main detector
     with st.expander("Advanced settings"):
         fs = st.number_input("Sampling rate, Hz", 50.0, 2000.0, 250.0, step=10.0)
-        method = st.selectbox("Method", list(METHODS), format_func=METHODS.get)
-        target = st.slider("Sensitivity: false alarms per hour", 1, 60, 10)
+        method = st.selectbox("Method", list(METHODS), format_func=METHODS.get,
+                              help="Features of the Isolation Forest; not used by the autoencoder.")
         comma = st.selectbox("Comma in the file", ["auto", "decimal", "separator"],
                              format_func={"auto": "Automatic", "decimal": "Decimal sign",
                                           "separator": "Column separator"}.get)
-        st.caption("The defaults are the ones used in the evaluation. On a new recording the real "
-                   "number of false alarms is typically 0.7 to 1.3 times the chosen one.")
+        st.caption("The defaults are the ones used in the evaluation.")
     if not PUBLIC:
         st.caption("Everything runs on this computer. The recording is not uploaded anywhere.")
 
-if not (MODELS / f"detector_{method}.pkl").exists():
+forest_method = method
+if mode == "deep":
+    method = "deep"
+
+if method != "deep" and not (MODELS / f"detector_{method}.pkl").exists():
     st.error(f"No detector file for the method {method}: run "
              f"`python scripts/build_detector.py --transform {method} --out {MODELS}` once.")
     st.stop()
@@ -226,6 +243,7 @@ if up is not None or (os.environ.get("ECG_PRELOAD") and not demo_id):
 elif demo_id:
     d = demo_index()[demo_id]
     signal, fs, name = np.load(DEMO_DIR / d["file"]).astype(float), float(d["fs"]), d["title"]
+    data_source = f"{d['source']}, PhysioNet, ODC-By 1.0 (excerpt, one channel)"
     st.session_state["demo_note"] = f"Demo: {d['note']}. Source: {d['source']} (PhysioNet, open data)."
 
 # ---------------------------------------------------------------- start screen
@@ -252,9 +270,13 @@ if len(signal) < fs * 20:
     st.error("The recording is shorter than 20 seconds: too short to analyse.")
     st.stop()
 
-key = signal_key(signal, fs) + f"_{method}_{target}"
+base_key = signal_key(signal, fs)
+key = base_key + f"_{method}"
+if st.session_state.get("mode_shown") != mode:      # a report made in another mode is not offered
+    st.session_state.update(mode_shown=mode, report=None)
 own = PUBLIC and (up is not None or not demo_id)
-res, summ = (run_private if own else run)(key, signal, fs, method, float(target))
+analyse = run_private if own else run
+res, summ = analyse(key, signal, fs, method, TARGET)
 if st.session_state.get("key") != key:                       # new recording or new settings
     st.session_state.update(key=key, sel=1, status={}, report=None)
 status: dict = st.session_state["status"]
@@ -267,20 +289,26 @@ color, tone = ("#d97a0b", "#8a4a07") if review else ("#2f7d54", "#1f6b43")
 if summ.level == "insufficient":
     color, tone = "#6b7385", "#3f4656"
 title = verdict_title(summ.level, bool(res.skipped))
-items = "".join(f'<li class="n">{r}</li>' if r.startswith("Note:") else f"<li>{r}</li>" for r in summ.reasons)
+items = "".join(f'<li class="n">{r}</li>' if r.startswith("Note:") else f"<li>{r}</li>" for r in sorted(summ.reasons, key=lambda r: r.startswith("Note:")))
 st.markdown(f'<div class="banner" style="--c:{color};--t:{tone}"><h3>{title}</h3><ul>{items}</ul></div>',
             unsafe_allow_html=True)
 if read_note:
     line = f"File read as: {read_note[0]} · length {clock(dur)}"
     (st.warning if read_note[1] else st.info)(line)
 hr = "" if s["hr_median"] != s["hr_median"] else f" · heart rate median {s['hr_median']:.0f} bpm"
-settings = f"Method: {METHODS[method]} · Sensitivity: {target} false alarms/h · Sampling rate: {fs:g} Hz"
+if method == "deep":
+    st.warning("Research mode: autoencoders trained on healthy people. In the evaluation it was weaker "
+               "than the main detector (lower AUROC on all four test sets), and the verdict rule was "
+               "not checked with it. Use the Isolation Forest to decide what to review.")
+settings = f"Method: {NAMES[method]} · Sampling rate: {fs:g} Hz"
 if read_note:
-    settings = (f"Method: {METHODS[method]} · Sensitivity: {target} false alarms/h · "
-                f"File read as: {read_note[0]}")          # the note already names the sampling rate
-st.caption(f"{name} · {clock(dur)} · {s['beats']:,} beats · {s['episodes']} alarm episodes{hr}")
+    settings = f"Method: {NAMES[method]} · File read as: {read_note[0]}"          # the note already names the sampling rate
+st.caption(f"{name} · {clock(dur)} · {s['beats']:,} beats · {s['episodes']} alarm episodes "
+           f"({res.episodes_per_hour:.1f} per hour){hr}")
 st.markdown(f'<p class="note"><b>Settings used:</b> {settings}</p>', unsafe_allow_html=True)
-st.markdown('<p class="note">Findings are hints for a specialist, not a diagnosis. The method learns '
+st.markdown('<p class="note">Findings are hints for a specialist, not a diagnosis. '
+            "Not every alarm episode is an arrhythmia: on four test databases there were 1 to 28 false "
+            "alarm episodes per hour. The method learns "
             "without labels and misses many supraventricular beats: “nothing found” does not mean "
             "“healthy”. Irregular rhythm is not always atrial fibrillation: frequent premature beats "
             "also cause it. The verdict rule was checked on a limited number of public recordings: it can "
@@ -304,9 +332,9 @@ with left:
     st.subheader("What to review")
     st.caption(f"{reviewed} of {n_f} reviewed" if n_f else "no findings")
     for f in summ.findings:
-        when = clock(f.start) if f.kind == "atypical" else f"{clock(f.start)} to {clock(f.end)}"
-        mark_txt = {"confirmed": "✔ confirmed", "dismissed": "not relevant"}.get(status.get(f.n), "to review")
-        st.button(f"{f.n}. {when} · {f.label} · {mark_txt}", key=f"find{f.n}",
+        when = clock(f.start) if f.kind == "atypical" else f"{clock(f.start)}–{clock(f.end)}"
+        mark_txt = {"confirmed": "✔ ", "dismissed": "✖ "}.get(status.get(f.n), "")
+        st.button(f"{mark_txt}{f.n}. {when} · {f.label}", key=f"find{f.n}",
                   on_click=select, args=(f.n,),
                   type="primary" if st.session_state["sel"] == f.n else "secondary")
         st.caption(f.text)
@@ -338,12 +366,59 @@ with right:
     st.pyplot(fig)
     plt.close(fig)
 
-st.subheader("Whole recording")
-st.caption("Bars: alarm episodes per time bin (grey: in a noisy stretch). Blue strip: irregular rhythm."
-           + (" Pink: no reliable signal, not analysed." if res.skipped else ""))
-fig = plot_overview(res, dur)
-st.pyplot(fig)
-plt.close(fig)
+# ---------------------------------------------------------------- autoencoder pictures and comparison
+def show(figure) -> None:
+    st.pyplot(figure)
+    plt.close(figure)
+
+
+other = None
+if compare:
+    second = forest_method if method == "deep" else "deep"
+    if second == "deep" or (MODELS / f"detector_{second}.pkl").exists():
+        other = analyse(base_key + f"_{second}", signal, fs, second, TARGET)
+if method == "deep" or other is not None:
+    both = {method: (res, summ)}
+    if other is not None:
+        both[second] = other
+    order = sorted(both, key=lambda m: m == "deep")           # the main detector first
+    label = {m: NAMES[m] if m == "deep" else f"Isolation Forest, {m.upper()}"
+             for m in order}
+    if other is not None:
+        st.subheader("Comparison of the two detectors")
+        st.caption("Same recording, same window, both with their fixed thresholds. The verdict, the findings, "
+                   "the episode table and the PDF come from the Isolation Forest.")
+        for m in order:
+            st.markdown(f"**{label[m]}**")
+            show(plot_alarms(signal, fs, both[m][0], start, float(window)))
+    st.markdown("**What the autoencoder expected**")
+    st.caption("Black: the recording. Red: each beat as restored from its neighbours alone, without "
+               "seeing it. This is one of the three parts of the autoencoder score.")
+    show(plot_expected(*expected_beats(get_detector("deep"), signal, fs, both["deep"][0].table,
+                                       start, float(window))))
+    if other is not None:
+        st.dataframe([{"detector": label[m], "alarmed beats": int(r.table["alarm"].sum()),
+                       "alarm episodes": len(r.episodes),
+                       "episodes per hour": round(r.episodes_per_hour, 1),
+                       "verdict": verdict_title(sm.level, bool(r.skipped))}
+                      for m in order for r, sm in [both[m]]], hide_index=True)
+        forest_hit, deep_hit = (set(both[m][0].table.loc[both[m][0].table["alarm"], "sample"])
+                                for m in order)
+        st.caption(f"Beats alarmed by both: {len(forest_hit & deep_hit)} · only by the Isolation "
+                   f"Forest: {len(forest_hit - deep_hit)} · only by the autoencoder: "
+                   f"{len(deep_hit - forest_hit)}. Without a specialist's labels this shows where "
+                   "they differ, not which one is right.")
+        for m in order:
+            st.markdown(f"**Whole recording: {label[m]}**")
+            show(plot_overview(both[m][0], dur))
+
+if other is None:                       # in a comparison both overviews are shown above
+    st.subheader("Whole recording")
+    st.caption("Bars: alarm episodes per time bin (grey: in a noisy stretch). Blue strip: irregular rhythm."
+               + (" Pink: no reliable signal, not analysed." if res.skipped else ""))
+    fig = plot_overview(res, dur)
+    st.pyplot(fig)
+    plt.close(fig)
 
 # ---------------------------------------------------------------- table and report
 with st.expander(f"All alarm episodes ({len(res.episodes)})"):
@@ -354,11 +429,13 @@ with st.expander(f"All alarm episodes ({len(res.episodes)})"):
                        f"{name}_episodes.csv", "text/csv")
 
 st.subheader("Report")
+report_note = (" · verdict rule not checked for this mode" if method == "deep" else
+               " · The report shows the Isolation Forest only" if compare else "")
 if st.button("Prepare PDF report"):
     with st.spinner("Writing the report ..."), one_at_a_time():
-        st.session_state["report"] = build_report_pdf(res, signal, fs, summ, name, status, settings=settings)
+        st.session_state["report"] = build_report_pdf(res, signal, fs, summ, name, status, settings=settings + report_note,
+                                                      source=data_source)
 if st.session_state.get("report"):
     st.download_button("Download the PDF report", st.session_state["report"],
                        f"{name}_report.pdf", "application/pdf")
     st.caption("The report contains the review marks set so far. Prepare it again after changing them.")
-st.markdown(f'<p class="note">{DISCLAIMER}</p>', unsafe_allow_html=True)

@@ -13,6 +13,7 @@ Screenshots go to e2e_out/. Exit code 1 if anything failed.
 
 import argparse
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -118,12 +119,12 @@ def main() -> None:
             page.get_by_text("Settings used").wait_for()
             body = page.inner_text("body")
             step("verdict banner shown", "Review recommended" in body or "No notable findings" in body)
-            step("settings shown in results", "Method: DCT" in body and "false alarms/h" in body and "File read as" in body and "250 Hz" in body)
+            step("settings shown in results", "Method: DCT" in body and "per hour)" in body and "File read as" in body and "250 Hz" in body)
             no_exception("after upload")
             pictures_shown("results")
             shot("2_results")
 
-            n_find = page.get_by_role("button").filter(has_text="to review").count()
+            n_find = page.get_by_role("button").filter(has_text=re.compile("Atypical beats|Irregular rhythm")).count()
             step("findings listed", n_find > 0, f"{n_find} findings")
 
             page.get_by_role("button", name="Confirm").click()

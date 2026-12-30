@@ -1,4 +1,4 @@
-# How the application is built
+# Architecture
 
 **English** | [Slovenčina](architecture.sk.md)
 
@@ -6,57 +6,56 @@
 
 ```mermaid
 flowchart TD
-  A[CSV / TXT / npy] --> B[Upload check and reading<br/>upload_check.py, io.py]
-  B --> C[Gaps and flat line<br/>gaps.py] --> D[Resample to 250 Hz]
-  D --> E[Filter 0.5-40 Hz] --> F[R peaks] --> G[29 features per beat]
-  G --> H[Per-patient scaling<br/>previous 300 beats] --> I[5 Isolation Forests<br/>mean score]
-  I --> J[Threshold -> alarm episodes]
-  F --> K[Irregular rhythm<br/>30 s RR windows]
-  D --> L[Signal-quality hint]
-  J --> M[Summary and verdict<br/>summary.py]
-  K --> M
-  L --> M
-  M --> N[Streamlit screen, CSV, PDF]
+  A[CSV / TXT / npy] --> B[Upload check and reading] --> C[Gaps, resample to 250 Hz]
+  C --> D[Filter 0.5-40 Hz] --> E[R peaks] --> F[29 features per beat]
+  F --> G[Scaling on the previous 300 beats] --> H[5 Isolation Forests]
+  E --> I[Autoencoder ensemble]
+  H --> J[Alarm episodes]
+  I --> J
+  E --> K[Irregular rhythm]
+  J --> L[Summary and verdict]
+  K --> L
+  L --> M[Web page / API / Streamlit, CSV, PDF]
 ```
 
 ## Steps
 
-1. **Reading** (`demo/io.py`): finds the separator, decimal comma, header, time columns; asks only when
-   a comma can mean two things.
-2. **Gaps** (`stream/gaps.py`): dropouts up to 0.02 s are interpolated; missing samples or a flat line
-   of 1 s or more are not analysed (with a 2 s margin) and are reported.
+1. **Reading** (`demo/io.py`, `demo/upload_check.py`): only numeric tables; separator, decimal comma,
+   header and time columns are recognised.
+2. **Gaps** (`stream/gaps.py`): dropouts up to 0.02 s are interpolated; missing samples or a flat line of
+   1 s or more are not analysed and are reported.
 3. **Filtering** (`preprocessing/filters.py`): high-pass 0.5 Hz, low-pass 40 Hz, zero phase.
-4. **R peaks** (`beats/rpeaks.py`): Pan-Tompkins style with search-back. On MIT-BIH (paced records
-   excluded) it missed 324 of 100,733 annotated beats.
-5. **Beats**: window from 0.25 s before to 0.45 s after the R peak.
-6. **Features** (29): 11 rhythm (RR intervals), 8 shape, 3 sparsity (the basis chosen: DCT, DFT, Haar
-   or db2), 2 P-wave, 5 comparisons with the patient's own template.
-7. **Scaling**: amplitude-type features are scaled with the patient's previous 300 beats, so it also
-   works on a live stream. The model is never retrained on the user's recording.
-8. **Model**: five Isolation Forests (200 trees, different seeds), scores averaged. Fitted without
-   labels on 51,477 beats of MIT-BIH DS1. The threshold corresponds to a chosen number of false alarm
-   episodes per hour, measured out of fold.
-9. **Irregular rhythm** (`stream/af.py`): 30 s windows, step 5 s; irregular when the normalised MAD of
-   successive RR differences exceeds 0.084.
-10. **Verdict** (`demo/summary.py`): "Review recommended" if at least 5 alarmed beats form a cluster
-    (gaps under 30 s) or at least 20 % of the analysed time is irregular. Noisy beats are excluded.
-11. **Signal hint** (`stream/noise_warning.py`): 10 s windows with kurtosis < 6 and beat correlation
-    < 0.90; a 10 min stretch is reported above 30 % such windows. It changes no result.
+4. **R peaks** (`beats/rpeaks.py`): Pan-Tompkins style with search-back. On MIT-BIH without paced records
+   it missed 324 of 100,733 annotated beats.
+5. **Features** (29): 11 rhythm, 8 shape, 3 sparsity (DCT, DFT, Haar or db2), 2 P-wave, 5 comparisons with
+   the patient's own template. Amplitude features are scaled causally on the previous 300 beats.
+6. **Isolation Forest** (main): five forests of 200 trees, mean score, fitted on 51,477 beats of MIT-BIH
+   DS1 without labels.
+7. **Autoencoders** (research mode, `demo/deep.py`): trained in PyTorch on normal beats of healthy people
+   (MIT-BIH Normal Sinus Rhythm; record 16265 is held out for the demo). Score =
+   log(wide) + 0.5 log(masked) + 0.5 log(features): error of the central beat seen in 2.4 s of context;
+   error of a beat restored only from its neighbours; error on the 29 features. Inference needs NumPy
+   only.
+8. **Alarm threshold**: fixed, set for 10 false episodes per hour on DS1.
+9. **Irregular rhythm** (`stream/af.py`): 30 s windows, step 5 s; irregular when the normalised median
+   absolute deviation of RR differences exceeds 0.084.
+10. **Verdict** (`demo/summary.py`): review if at least 5 alarmed beats form a cluster or at least 20 % of
+    the analysed time is irregular. Noisy beats are excluded. The rule was calibrated for the forest only.
 
-## Application and protection
+## Interfaces
 
-- `scripts/app.py` is the Streamlit interface; all computation is in `src/ecg_anomaly` and has tests.
-- `public_app.py` switches on public mode: consent before upload; only `.csv`, `.txt`, `.npy` with
-  numbers; 30 MB, 2 h, table-size limit; one heavy job at a time; visitors' results are not put in the
-  shared cache; internal errors are hidden; text from a file is shown as plain text.
-- Detector files are pickles; the app loads only the project's own files.
+| Interface | Entry point | Use |
+|---|---|---|
+| Web page and API | `src/ecg_anomaly/web/api.py` | public site, integration |
+| Streamlit | `scripts/app.py` | local use, larger files |
 
-## Rebuilding and testing
+All analysis code is shared.
 
-```bash
-python scripts/download_data.py --db mitdb --dest data/raw/mitdb
-python scripts/phase2_build_features.py
-python scripts/build_detector.py --features data/processed --out models
-pip install pytest && pytest
-python scripts/e2e_app.py     # browser test, needs playwright
-```
+## Protection of the public site
+
+- Consent before upload; only `.csv`, `.txt`, `.npy` holding numbers.
+- Limits on file size, table size and recording length; one analysis at a time.
+- The program stores no uploads and no results; error messages contain no internals.
+- Security headers, no cross-origin access, no keys or secrets.
+- Request-rate limit in the hosting firewall.
+- Detector files are pickles or plain arrays made by this project; uploaded files are never unpickled.

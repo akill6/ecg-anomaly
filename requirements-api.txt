@@ -1,0 +1,4 @@
+# the web API, on top of requirements.txt:  pip install -r requirements.txt -r requirements-api.txt
+fastapi>=0.117.1
+uvicorn>=0.30
+python-multipart>=0.0.9

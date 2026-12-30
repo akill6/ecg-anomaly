@@ -6,7 +6,7 @@ irregular rhythm. Findings are ranked by the strength of their own evidence and 
 interleaved, so the strongest of each kind comes first.
 
 The verdict ("review" / "none") is a rule (see ``VerdictRule``) calibrated on MIT-BIH DS1 and checked on
-LTDB, AFDB and NSRDB (``scripts/phase19_verdict.py``, ``scripts/phase20_irregular.py``). It is a hint for a
+LTDB, AFDB and NSRDB (``scripts/research/phase19_verdict.py``, ``scripts/research/phase20_irregular.py``). It is a hint for a
 specialist, not a diagnosis; "none" does not mean healthy (the method misses many S beats).
 """
 

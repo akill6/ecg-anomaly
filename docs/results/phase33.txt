@@ -1,0 +1,53 @@
+DS2 (22 records)
+  at the app's threshold        forest   autoencoder
+  sensitivity                    0.296         0.498
+  specificity                    0.986         0.977
+  precision                      0.727         0.722
+  f1                             0.421         0.590
+  recall_S                       0.065         0.056
+  recall_V                       0.461         0.789
+  recall_F                       0.034         0.203
+  episode_sensitivity            0.702         0.826
+  false_episodes_per_hour        13.141        18.670
+  auroc                          0.887         0.833
+  auprc                          0.590         0.610
+  sensitivity at equal false episodes per hour:
+  at most 5/h                    0.121         0.220   autoencoder - forest 95 % [-0.017, +0.279]
+  at most 10/h                   0.189         0.372   autoencoder - forest 95 % [+0.038, +0.344]
+  at most 20/h                   0.501         0.505   autoencoder - forest 95 % [-0.081, +0.079]
+
+SVDB (78 records)
+  at the app's threshold        forest   autoencoder
+  sensitivity                    0.279         0.361
+  specificity                    0.986         0.976
+  precision                      0.738         0.670
+  f1                             0.405         0.469
+  recall_S                       0.120         0.150
+  recall_V                       0.475         0.622
+  recall_F                       0.087         0.174
+  episode_sensitivity            0.544         0.669
+  false_episodes_per_hour         6.205        10.385
+  auroc                          0.891         0.852
+  auprc                          0.587         0.540
+  sensitivity at equal false episodes per hour:
+  at most 5/h                    0.209         0.221   autoencoder - forest 95 % [-0.037, +0.062]
+  at most 10/h                   0.386         0.353   autoencoder - forest 95 % [-0.099, +0.027]
+  at most 20/h                   0.588         0.518   autoencoder - forest 95 % [-0.134, -0.009]
+
+LTDB (7 records)
+  at the app's threshold        forest   autoencoder
+  sensitivity                    0.471         0.681
+  specificity                    0.995         0.978
+  precision                      0.943         0.832
+  f1                             0.628         0.749
+  recall_S                       0.022         0.172
+  recall_V                       0.495         0.703
+  recall_F                       0.182         0.525
+  episode_sensitivity            0.603         0.679
+  false_episodes_per_hour         1.429        26.107
+  auroc                          0.971         0.959
+  auprc                          0.857         0.824
+  sensitivity at equal false episodes per hour:
+  at most 5/h                    0.559         0.499   autoencoder - forest 95 % [-0.521, +0.225]
+  at most 10/h                   0.602         0.566   autoencoder - forest 95 % [-0.506, +0.274]
+  at most 20/h                   0.661         0.644   autoencoder - forest 95 % [-0.489, +0.307]

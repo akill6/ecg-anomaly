@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECG Anomaly Search</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside>
+<form id="form">
+  <h2>Recording</h2>
+  <p class="box warn">Your file is sent to the server of this site, analysed in memory and not saved by
+    the program. Upload only anonymised recordings.</p>
+  <label class="check"><input type="checkbox" id="agree">
+    <span>The file holds no personal data, and I know this is not a medical diagnosis</span></label>
+  <label>One-column CSV, TXT or .npy
+    <span class="drop"><input type="file" id="file" name="file" accept=".csv,.txt,.npy" disabled>
+    <span class="pick">Choose file</span> <span id="filename">No file chosen</span>
+    <small><span id="max">4</span> MB per file • CSV, TXT, NPY</small></span></label>
+  <label>Or try a demo recording<select id="demo" name="demo"><option value="">None</option></select></label>
+  <fieldset id="modes" hidden>
+    <legend>Detector</legend>
+    <label class="radio"><input type="radio" name="detector" value="forest" checked> Isolation Forest (main)</label>
+    <label class="radio"><input type="radio" name="detector" value="deep"> Autoencoder (research mode)</label>
+    <label class="radio"><input type="radio" name="detector" value="both"> Compare both</label>
+  </fieldset>
+  <details>
+    <summary>Advanced settings</summary>
+    <label>Sampling rate, Hz<input type="number" name="fs" min="50" max="2000" step="any" placeholder="250 or from the file"></label>
+    <label>Method<select name="method"><option value="dct">DCT (default)</option><option value="dft">DFT</option>
+      <option value="haar">DWT Haar</option><option value="db2">DWT db2</option></select></label>
+    <label>Comma in the file<select name="comma"><option value="auto">Automatic</option>
+      <option value="decimal">Decimal sign</option><option value="separator">Column separator</option></select></label>
+    <label id="columnBox" hidden>Column with the ECG<select name="column" id="column"></select></label>
+    <small>The defaults are the ones used in the evaluation.</small>
+  </details>
+  <p><a href="/docs">API documentation</a></p>
+</form>
+</aside>
+
+<main>
+<h1>ECG Anomaly Search</h1>
+<p class="muted">Label-free search for atypical beats and irregular rhythm in long ECG recordings.
+Research tool, not a medical device.</p>
+<p id="status" role="status" hidden></p>
+
+<section id="home">
+  <h2>Find atypical beats in a long ECG, without any labels</h2>
+  <p>Upload a recording in the left panel. The program marks where to look: clusters of atypical beats and
+    stretches of irregular rhythm. Hours of ECG take about a minute.</p>
+  <p>This site takes recordings up to 2 hours (250 Hz) and <span id="max2">4</span> MB. For longer ones, or for
+    data that must not leave your computer, run the program locally.</p>
+  <div class="steps">
+    <div><b>1. Add a recording</b><p>Set the sampling rate under Advanced settings if it is not 250 Hz.</p></div>
+    <div><b>2. Read the verdict</b><p>A short summary says whether a review is recommended and why.</p></div>
+    <div><b>3. Review the findings</b><p>See the ECG around each finding, confirm or dismiss it, download a PDF report.</p></div>
+  </div>
+  <p class="box info disclaimer"></p>
+</section>
+
+<section id="result" hidden>
+  <p class="box info" id="demoNote" hidden></p>
+  <div id="banner"><h3 id="title"></h3><ul id="reasons"></ul></div>
+  <p class="box" id="readLine" hidden></p>
+  <p class="box warn" id="research" hidden></p>
+  <p class="muted" id="summary"></p>
+  <p class="note"><b>Settings used:</b> <span id="settings"></span></p>
+  <p class="note" id="hints"></p>
+
+  <div class="columns">
+    <div class="left">
+      <h2>What to review</h2>
+      <p class="muted" id="reviewed"></p>
+      <div id="findings"></div>
+    </div>
+    <div class="right">
+      <div class="label">Window</div>
+      <div id="windows">
+        <label class="radio"><input type="radio" name="window" value="10"> 10 s</label>
+        <label class="radio"><input type="radio" name="window" value="30" checked> 30 s</label>
+        <label class="radio"><input type="radio" name="window" value="60"> 60 s</label>
+      </div>
+      <h2 id="findingTitle">ECG</h2>
+      <p class="muted" id="findingText"></p>
+      <div id="findingButtons" class="buttons">
+        <button type="button" id="confirm">Confirm</button>
+        <button type="button" id="dismiss">Not relevant</button>
+        <button type="button" id="prev">‹ Previous</button>
+        <button type="button" id="next">Next ›</button>
+      </div>
+      <p class="muted" id="findingStatus"></p>
+      <label>Window start, s <b id="startValue"></b><input type="range" id="start" min="0" step="1"></label>
+      <img id="chart" alt="ECG of the chosen window with the alarms">
+    </div>
+  </div>
+
+  <div id="compare" hidden>
+    <h2>Comparison of the two detectors</h2>
+    <p class="muted">Same recording, same window, both with their fixed thresholds. The verdict, the findings,
+      the episode table and the PDF come from the Isolation Forest.</p>
+    <div id="compareCharts"></div>
+  </div>
+  <div id="expected" hidden>
+    <p><b>What the autoencoder expected</b></p>
+    <p class="muted">Black: the recording. Red: each beat as restored from its neighbours alone, without seeing it.
+      This is one of the three parts of the autoencoder score.</p>
+    <img id="expectedChart" alt="Recorded ECG and what the autoencoder expected">
+  </div>
+  <div id="compareTable" hidden><div class="scroll"><table></table></div><p class="muted" id="compareBeats"></p></div>
+
+  <h2 id="wholeTitle">Whole recording</h2>
+  <p class="muted" id="wholeText"></p>
+  <div id="overviews"></div>
+
+  <details id="episodesBox">
+    <summary id="episodesTitle">All alarm episodes</summary>
+    <div class="scroll tall"><table id="episodes"></table></div>
+    <button type="button" id="csv">Download episodes (CSV)</button>
+  </details>
+
+  <h2>Report</h2>
+  <button type="button" id="pdf">Download PDF report</button>
+  <p class="muted">The report contains the review marks set so far.</p>
+  <p class="muted disclaimer"></p>
+</section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

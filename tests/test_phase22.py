@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 spec = importlib.util.spec_from_file_location(
-    "phase22", Path(__file__).resolve().parents[1] / "scripts" / "phase22_noise.py")
+    "phase22", Path(__file__).resolve().parents[1] / "scripts" / "research" / "phase22_noise.py")
 p22 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p22)
 

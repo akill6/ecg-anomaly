@@ -107,13 +107,15 @@ def plot_overview(result, duration_s: float, axes=None):
     if len(ep):
         handles, labels = a1.get_legend_handles_labels()
         keep = [i for i, lab in enumerate(labels) if lab != "in a noisy stretch" or noisy_c.any()]
+        # above the axes, so it never lies on a bar
         a1.legend([handles[i] for i in keep], [labels[i] for i in keep], frameon=False,
-                  loc="upper right", fontsize=11)
+                  loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, fontsize=10, borderaxespad=0.2)
     else:
         a1.set_ylim(0, 1)
         a1.set_yticks([0])
         a1.text(0.5, 0.5, "No alarm episodes", transform=a1.transAxes, ha="center", va="center",
-                color="#6b7385")
+                color="#6b7385", zorder=3,           # readable over a not-analysed band
+                bbox={"facecolor": "white", "edgecolor": "none", "pad": 3})
     if result.af_episodes is not None:
         for _, e in result.af_episodes.iterrows():
             a2.axvspan(e.start / 60, e.end / 60, color="#3b6fb6", alpha=0.85, lw=0)
@@ -127,5 +129,22 @@ def plot_overview(result, duration_s: float, axes=None):
     for a in (a1, a2):
         a.spines[["top", "right"]].set_visible(False)
     if axes is None:
-        fig.subplots_adjust(left=0.1, right=0.99, top=0.96, bottom=0.17)
+        fig.subplots_adjust(left=0.1, right=0.99, top=0.87, bottom=0.17)
+    return fig
+
+
+def plot_expected(t, y, curves, ax=None):
+    """The ECG (black) and, for every beat, what the masked autoencoder expected there from the
+    neighbouring beats (red). A large gap between the two is what raises the score."""
+    fig, ax = plt.subplots(figsize=(11, 3.2)) if ax is None else (ax.figure, ax)
+    ax.plot(t, y, color="#2b2b2b", lw=0.8, label="recorded ECG (filtered)")
+    for i, (ti, yi) in enumerate(curves):
+        ax.plot(ti, yi, color="#c0392b", lw=1.0, alpha=0.85, label=None if i else "expected from the neighbours")
+    if len(t):
+        ax.set_xlim(t[0], t[-1])
+    ax.set_xlabel("time [s]")
+    ax.set_ylabel("filtered ECG")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=12)
+    fig.tight_layout()
     return fig

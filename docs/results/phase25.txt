@@ -1,0 +1,16 @@
+Chosen on DS1 only. Ten best autoencoder variants:
+input  latent    part  rhythm_weight      score  auroc  auprc
+  dft       2 worst10            3.0 per-record  0.861  0.674
+  dft       2 worst10            1.0 per-record  0.854  0.671
+  dft       2    mean            0.3 per-record  0.858  0.670
+  dft       2 worst10            0.3 per-record  0.851  0.669
+  dft       2 worst10           10.0 per-record  0.874  0.662
+ haar       2 worst10            3.0 per-record  0.872  0.660
+ haar       2    mean            0.3 per-record  0.869  0.660
+  dft       2    mean            1.0 per-record  0.871  0.660
+ haar       2 worst10            1.0 per-record  0.865  0.659
+ haar       2 worst10            0.3 per-record  0.861  0.658
+
+autoencoder (best variant)           DS1 AUPRC 0.674 AUROC 0.861 | DS2 AUPRC 0.438 AUROC 0.765
+Isolation Forest                     DS1 AUPRC 0.734 AUROC 0.963 | DS2 AUPRC 0.589 AUROC 0.887
+hybrid: forest + autoencoder error   DS1 AUPRC 0.741 AUROC 0.964 | DS2 AUPRC 0.589 AUROC 0.890

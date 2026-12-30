@@ -1,3 +1,6 @@
-Fitted detectors (Isolation Forests) built by `scripts/build_detector.py` from MIT-BIH Arrhythmia
-Database DS1 (PhysioNet, ODC-By 1.0, see ../DATA_LICENSES.md). Python pickle files: load only files
-you trust or built yourself.
+Detectors used by the programs (see ../DATA_LICENSES.md):
+
+- `detector_{dct,dft,haar,db2}.pkl`: Isolation Forests fitted on MIT-BIH Arrhythmia DS1
+  (`scripts/build_detector.py`). Python pickle files: load only files you trust or built yourself.
+- `detector_deep.npz`: autoencoders trained on MIT-BIH Normal Sinus Rhythm
+  (`scripts/build_deep_detector.py`); plain numeric arrays.

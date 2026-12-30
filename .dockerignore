@@ -5,7 +5,8 @@ __pycache__
 *.zip
 results
 runs
-models
+models/*
+!models/detector_deep.npz
 tests
 docs
 backups

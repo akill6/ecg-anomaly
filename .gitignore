@@ -5,9 +5,18 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 /data/
-results/
-runs/
+/results/
+/runs/
 *.ckpt
 *.pt
 tests/data/*.mat
 e2e_out/
+
+# folder made by scripts/make_vercel.py
+vercel_app/
+.vercel/
+
+# editor settings, early autoencoder variants (not used by the app)
+.vscode/
+models/detector_ae*.npz
+models/ds1_normal/

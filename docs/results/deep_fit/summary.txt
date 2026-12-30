@@ -1,0 +1,30 @@
+Over- and underfitting of the app's autoencoders (scripts/check_deep_fit.py)
+
+1. Shipped weights: error on normal beats (median over people of the mean error)
+                         group  people   wide  masked  features
+           healthy, trained on      14 0.0201  0.0366    0.0671
+healthy, held out (validation)       3 0.0722  0.1255    0.0875
+   healthy, never used (16265)       1 0.0339  0.0568    0.0964
+                   MIT-BIH DS1      22 0.1679  0.3163    0.1334
+                   MIT-BIH DS2      22 0.2577  0.4356    0.1401
+                          SVDB      78 0.2930  0.5082    0.1863
+
+2. Learning curves (training loss of each network)
+  wide      40 epochs, best 40: train 0.0273, validation 0.0862 - still improving at the epoch limit
+            shipped weights: train 0.0272, validation 0.0862; retrained validation 0.0862
+  masked    19 epochs, best 13: train 0.0443, validation 0.1281
+            shipped weights: train 0.0440, validation 0.1281; retrained validation 0.1281
+  features  40 epochs, best 36: train 0.0335, validation 0.0377
+            shipped weights: train 0.0323, validation 0.0372; retrained validation 0.0377
+
+3. New people, 4 folds (mean of folds)
+  verdict limits for held-out / training: <= 1.2 no marked overfitting, <= 1.5 moderate, above: overfitting
+  wide      train 0.0260  held out 0.1078  linear 0.4522  ratio 4.44: overfitting; not underfitted against a linear model
+  masked    train 0.0475  held out 0.2827  linear 0.3875  ratio 6.09: overfitting; not underfitted against a linear model
+  features  train 0.0345  held out 0.0374  linear 0.0388  ratio 1.10: no marked overfitting; not underfitted against a linear model
+
+4. Fewer training people (held-out loss; DS1 AUPRC of the combined score)
+   2 people: wide 0.1831  masked 0.2038  features 0.0423  DS1 AUPRC 0.764
+   4 people: wide 0.1589  masked 0.1825  features 0.0416  DS1 AUPRC 0.708
+   7 people: wide 0.0969  masked 0.1292  features 0.0384  DS1 AUPRC 0.717
+  10 people: wide 0.0838  masked 0.1297  features 0.0384  DS1 AUPRC 0.737

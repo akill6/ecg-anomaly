@@ -23,7 +23,7 @@ from .plot import plot_alarms, plot_overview  # noqa: E402
 from .summary import Finding, Summary, clock, verdict_title  # noqa: E402
 
 DISCLAIMER = ("Research tool, not a medical device. The findings are hints for a specialist, not a "
-              "diagnosis. The method learns without labels and misses many supraventricular beats: "
+              "diagnosis. Not every alarm is an arrhythmia. The method learns without labels and misses many supraventricular beats: "
               "'nothing found' does not mean 'healthy'. Irregular rhythm is not always atrial "
               "fibrillation (frequent premature beats also cause it).")
 STATUS = {"confirmed": "Confirmed by the reader", "dismissed": "Marked not relevant", None: "Not reviewed"}
@@ -122,13 +122,13 @@ def _what(f: Finding) -> str:
     return out[:1].upper() + out[1:]
 
 
-def _header(doc: _Doc, name: str, settings: str, created: datetime) -> None:
+def _header(doc: _Doc, name: str, settings: str, created: datetime, source: str = "") -> None:
     doc.rect(0, 0, PAGE_W, 0.95, ACCENT)
     doc.text(LEFT, 0.25, "ECG analysis report", 19, "white", True)
     doc.text(LEFT, 0.66, "ECG Anomaly Search · research tool, not a medical device", 8.5, "#c9d5e6")
     doc.text(RIGHT, 0.3, f"Generated {created:%d.%m.%Y %H:%M}", 8.5, "#c9d5e6", ha="right")
     doc.y = 1.1
-    for label, value in (("Recording", name), ("Settings", settings)):
+    for label, value in (("Recording", source or name), ("Settings", settings)):
         if not value:
             continue
         for i, ln in enumerate(_wrap(value, WIDTH - 0.95, 9)):
@@ -191,8 +191,8 @@ def _figures(doc: _Doc, stats: dict) -> None:
 
 def _overview(doc: _Doc, res, duration_s: float) -> None:
     doc.heading("Whole recording", keep=2.0)
-    a1 = doc.add_axes(LEFT + 0.55, doc.y + 0.05, WIDTH - 0.6, 0.9)
-    a2 = doc.add_axes(LEFT + 0.55, doc.y + 1.0, WIDTH - 0.6, 0.2)
+    a1 = doc.add_axes(LEFT + 0.55, doc.y + 0.05, WIDTH - 0.6, 0.75)
+    a2 = doc.add_axes(LEFT + 0.55, doc.y + 0.85, WIDTH - 0.6, 0.2)
     a2.sharex(a1)
     plot_overview(res, duration_s, axes=(a1, a2))
     a1.tick_params(labelsize=7.5, labelbottom=False)
@@ -204,7 +204,7 @@ def _overview(doc: _Doc, res, duration_s: float) -> None:
     if a1.get_legend():
         a1.get_legend().remove()
     a1.margins(y=0.08)
-    doc.y += 1.6
+    doc.y += 1.55                          # below the "time [min]" label
     doc.text(LEFT, doc.y, "Orange: alarm episodes per time bin · grey: in a noisy stretch · blue: irregular "
              "rhythm · pink: not analysed", 7.5, MUTED)
     doc.y += 0.3
@@ -227,13 +227,13 @@ def _table(doc: _Doc, summary: Summary, statuses: dict) -> None:
         return
     for i, f in enumerate(summary.findings):
         what = _wrap(_what(f), 2.95, 8.5)
-        height = 0.11 + 0.16 * len(what)
+        height = 0.09 + 0.16 * len(what)
         if doc.y + height > BOTTOM:
             doc.new_page()
             head()
         if i % 2 == 0:
             doc.rect(LEFT, doc.y, WIDTH, height, SOFT)
-        y = doc.y + 0.07
+        y = doc.y + 0.06
         doc.text(LEFT + 0.06, y, str(f.n), 8.5, INK, True)
         doc.text(LEFT + 0.48, y, _when(f), 8.5)
         doc.text(LEFT + 1.63, y, f.label, 8.5)
@@ -262,9 +262,9 @@ def _table(doc: _Doc, summary: Summary, statuses: dict) -> None:
 def _conclusion(doc: _Doc) -> None:
     doc.heading("Conclusion of the reader", keep=1.3)
     for _ in range(2):
-        doc.y += 0.27
+        doc.y += 0.24
         doc.line(doc.y)
-    doc.y += 0.36
+    doc.y += 0.32
     for label, x0, x1 in (("Name", 0.0, 2.9), ("Signature", 3.1, 5.3), ("Date", 5.5, WIDTH)):
         doc.line(doc.y, LEFT + x0, LEFT + x1)
         doc.text(LEFT + x0, doc.y + 0.04, label, 7.5, MUTED)
@@ -316,9 +316,10 @@ def _footers(doc: _Doc, name: str) -> None:
 
 
 def _build_pages(res, signal, fs: float, summary: Summary, name: str, statuses: dict, settings: str,
-                 window_s: float, max_findings: int, created: datetime) -> list:
+                 window_s: float, max_findings: int, created: datetime,
+                 source: str = "") -> list:
     doc = _Doc()
-    _header(doc, name, settings, created)
+    _header(doc, name, settings, created, source)
     _verdict(doc, summary)
     _figures(doc, summary.stats)
     if res is not None:
@@ -333,13 +334,14 @@ def _build_pages(res, signal, fs: float, summary: Summary, name: str, statuses: 
 
 def build_report_pdf(res, signal, fs: float, summary: Summary, name: str = "recording",
                      statuses: dict | None = None, window_s: float = 30.0, max_findings: int = 12,
-                     settings: str = "", created: datetime | None = None) -> bytes:
+                     settings: str = "", created: datetime | None = None, source: str = "") -> bytes:
     """PDF bytes of the report.
 
+    ``source``: where the data come from (shown for demo recordings, as their licence asks).
     ``statuses``: ``{finding number: "confirmed" | "dismissed"}`` set by the reader.
     """
     pages = _build_pages(res, signal, fs, summary, name, statuses or {}, settings, window_s, max_findings,
-                         created or datetime.now())
+                         created or datetime.now(), source)
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
         for fig in pages:

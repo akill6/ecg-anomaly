@@ -1,0 +1,113 @@
+DS1 AUPRC by weight of the autoencoder: 0: 0.679, 0.25: 0.735, 0.5: 0.755, 0.75: 0.751, 1: 0.735  -> chosen 0.5
+
+DS2 (22 records)                     forest  autoencoder     combined
+  auroc                                 0.887        0.833        0.862
+  auprc                                 0.590        0.610        0.628
+  -- at most 5 false episodes per hour --
+  sensitivity                           0.121        0.220        0.200
+  precision                             0.799        0.873        0.847
+  f1                                    0.210        0.351        0.323
+  recall_S                              0.034        0.017        0.028
+  recall_V                              0.184        0.357        0.321
+  recall_F                              0.013        0.049        0.018
+  episode_sensitivity                   0.371        0.550        0.549
+  false_episodes_per_hour               4.894        4.985        4.985
+  sensitivity autoencoder - forest, 95 %: [-0.017, +0.279]
+  sensitivity combined - forest, 95 %: [+0.005, +0.220]
+  -- at most 10 false episodes per hour --
+  sensitivity                           0.189        0.372        0.336
+  precision                             0.751        0.804        0.817
+  f1                                    0.302        0.508        0.476
+  recall_S                              0.048        0.029        0.039
+  recall_V                              0.289        0.600        0.542
+  recall_F                              0.029        0.112        0.049
+  episode_sensitivity                   0.536        0.720        0.710
+  false_episodes_per_hour               9.697        9.697        9.788
+  sensitivity autoencoder - forest, 95 %: [+0.038, +0.344]
+  sensitivity combined - forest, 95 %: [+0.029, +0.309]
+  -- at most 20 false episodes per hour --
+  sensitivity                           0.501        0.505        0.562
+  precision                             0.671        0.712        0.695
+  f1                                    0.574        0.591        0.622
+  recall_S                              0.114        0.062        0.101
+  recall_V                              0.776        0.797        0.874
+  recall_F                              0.062        0.208        0.177
+  episode_sensitivity                   0.900        0.831        0.907
+  false_episodes_per_hour              19.848       19.667       19.576
+  sensitivity autoencoder - forest, 95 %: [-0.081, +0.079]
+  sensitivity combined - forest, 95 %: [-0.009, +0.137]
+
+SVDB (78 records)                     forest  autoencoder     combined
+  auroc                                 0.891        0.852        0.886
+  auprc                                 0.587        0.540        0.589
+  -- at most 5 false episodes per hour --
+  sensitivity                           0.209        0.221        0.260
+  precision                             0.751        0.739        0.747
+  f1                                    0.326        0.341        0.385
+  recall_S                              0.079        0.038        0.071
+  recall_V                              0.369        0.448        0.492
+  recall_F                              0.043        0.043        0.043
+  episode_sensitivity                   0.439        0.441        0.516
+  false_episodes_per_hour               4.974        4.897        4.949
+  sensitivity autoencoder - forest, 95 %: [-0.037, +0.062]
+  sensitivity combined - forest, 95 %: [+0.015, +0.093]
+  -- at most 10 false episodes per hour --
+  sensitivity                           0.386        0.353        0.369
+  precision                             0.700        0.675        0.698
+  f1                                    0.498        0.464        0.483
+  recall_S                              0.185        0.143        0.157
+  recall_V                              0.635        0.613        0.631
+  recall_F                              0.087        0.174        0.130
+  episode_sensitivity                   0.668        0.661        0.669
+  false_episodes_per_hour               9.846        9.821        9.769
+  sensitivity autoencoder - forest, 95 %: [-0.099, +0.027]
+  sensitivity combined - forest, 95 %: [-0.061, +0.021]
+  -- at most 20 false episodes per hour --
+  sensitivity                           0.588        0.518        0.591
+  precision                             0.541        0.579        0.586
+  f1                                    0.563        0.547        0.588
+  recall_S                              0.376        0.289        0.353
+  recall_V                              0.849        0.800        0.883
+  recall_F                              0.130        0.478        0.304
+  episode_sensitivity                   0.836        0.824        0.843
+  false_episodes_per_hour              19.615       19.974       19.513
+  sensitivity autoencoder - forest, 95 %: [-0.134, -0.009]
+  sensitivity combined - forest, 95 %: [-0.031, +0.038]
+
+LTDB (7 records)                     forest  autoencoder     combined
+  auroc                                 0.971        0.959        0.978
+  auprc                                 0.857        0.824        0.881
+  -- at most 5 false episodes per hour --
+  sensitivity                           0.559        0.499        0.530
+  precision                             0.922        0.902        0.908
+  f1                                    0.696        0.643        0.669
+  recall_S                              0.045        0.014        0.031
+  recall_V                              0.585        0.520        0.555
+  recall_F                              0.268        0.354        0.224
+  episode_sensitivity                   0.686        0.549        0.583
+  false_episodes_per_hour               4.821        4.964        4.714
+  sensitivity autoencoder - forest, 95 %: [-0.521, +0.225]
+  sensitivity combined - forest, 95 %: [-0.389, +0.178]
+  -- at most 10 false episodes per hour --
+  sensitivity                           0.602        0.566        0.617
+  precision                             0.902        0.889        0.892
+  f1                                    0.722        0.692        0.729
+  recall_S                              0.059        0.046        0.048
+  recall_V                              0.629        0.589        0.646
+  recall_F                              0.301        0.418        0.299
+  episode_sensitivity                   0.726        0.606        0.696
+  false_episodes_per_hour               9.429        9.429        9.821
+  sensitivity autoencoder - forest, 95 %: [-0.506, +0.274]
+  sensitivity combined - forest, 95 %: [-0.307, +0.226]
+  -- at most 20 false episodes per hour --
+  sensitivity                           0.661        0.644        0.736
+  precision                             0.864        0.857        0.872
+  f1                                    0.749        0.735        0.798
+  recall_S                              0.095        0.112        0.086
+  recall_V                              0.689        0.667        0.767
+  recall_F                              0.349        0.503        0.433
+  episode_sensitivity                   0.780        0.662        0.840
+  false_episodes_per_hour              18.821       19.321       19.000
+  sensitivity autoencoder - forest, 95 %: [-0.489, +0.307]
+  sensitivity combined - forest, 95 %: [-0.185, +0.290]
+

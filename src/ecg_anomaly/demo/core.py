@@ -17,12 +17,15 @@ from scipy.signal import resample_poly
 
 from ..evaluation.experiment import make_variants
 from ..features import FEATURE_SETS, feature_set_for
+from ..features.dataset import ensure_sparsity_columns
 from ..features.normalize import ABSOLUTE_COLS, per_record_normalize
 from ..models import BaselineScorer
+from ..preprocessing import preprocess
 from ..stream import process_signal_chunked
 from ..stream.af import AF_FEATURE, AF_THRESHOLD, merge_windows, rr_windows
 from ..stream.calibration import oof_scores
 from ..stream.gaps import fill_gaps, plan, unreliable
+from .deep import DeepDetector, cut
 from ..stream.noise_warning import stretches_to_check, window_flags
 from ..stream.quality import beat_quality
 from ..stream.episodes import (
@@ -79,8 +82,8 @@ def fit_detector(dev: pd.DataFrame, dev_durations: dict, transform: str = "dct",
 
     The score is the mean of ``n_seeds`` Isolation Forests. With ``oof=True`` the threshold table
     comes from patient-wise out-of-fold scores (every development patient scored by a model that
-    never saw it); with ``oof=False`` from the in-sample scores (faster, but optimistic). On a new
-    recording the real false-alarm rate is typically 0.7-1.3 x the wanted one at 10 per hour.
+    never saw it); with ``oof=False`` from the in-sample scores (faster, but optimistic). The rate
+    does not carry over to new databases: in the evaluation it was 1.4-28 per hour at 10.
     """
     fs_name = feature_set_for(transform)
     cols = FEATURE_SETS[fs_name]
@@ -136,18 +139,24 @@ def analyze(det: Detector, signal, fs: float, target_per_hour: float = 10.0,
         bad = bad[np.minimum((np.arange(len(x)) * fs / MODEL_FS).astype(int), len(bad) - 1)]
         fs = MODEL_FS
     segments, holes, n_filled = plan(bad, fs)
+    deep = isinstance(det, DeepDetector)                # the research mode also needs the waveform
+    waves = []
     skipped = [(a / fs, b / fs) for a, b in holes]
     parts = []
     for k, (a, b) in enumerate(segments):
-        part, _ = process_signal_chunked(x[a:b], fs, chunk_s, overlap_s, record=record,
-                                         keep_beats=False)
+        part, beats = process_signal_chunked(x[a:b], fs, chunk_s, overlap_s, record=record,
+                                             keep_beats=deep)
         if len(part):
+            if deep:
+                part = ensure_sparsity_columns(part, beats)
             part["sample"] += a
             part["time_s"] = part["sample"] / fs
             keep = np.ones(len(part), dtype=bool)
             for u, v in holes:                        # no beats where the signal is unreliable
                 keep &= ~((part["sample"] >= u) & (part["sample"] < v)).to_numpy()
             part = part[keep].reset_index(drop=True)
+        if len(part) and deep:
+            waves.append(cut(preprocess(x[a:b], fs), part["sample"].to_numpy() - a)[0])
         if len(part):
             part["segment"] = k
             parts.append(part)
@@ -163,8 +172,11 @@ def analyze(det: Detector, signal, fs: float, target_per_hour: float = 10.0,
     table = pd.concat(parts, ignore_index=True)
     segment = table.pop("segment").to_numpy()
     normed = per_record_normalize(table, ABSOLUTE_COLS, window=WINDOW)
-    X = normed[det.cols].to_numpy()
-    table["score"] = np.mean([m.score(X) for m in det.models], axis=0)
+    if deep:
+        table["score"] = det.score(table, normed, np.concatenate(waves))
+    else:
+        X = normed[det.cols].to_numpy()
+        table["score"] = np.mean([m.score(X) for m in det.models], axis=0)
     thr = threshold_for(det, target_per_hour) if thr is None else float(thr)
     table["alarm"] = table["score"] > thr
     if labels is not None:

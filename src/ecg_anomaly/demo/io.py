@@ -89,8 +89,21 @@ def time_rate(table: pd.DataFrame, column: str) -> float | None:
     return float(round(rate)) if abs(rate - round(rate)) < 0.005 * rate else round(rate, 2)
 
 
+_COMMA_NUMBER = re.compile(r"[+-]?\d+(,\d+)?([eE][+-]?\d+)?|nan", re.IGNORECASE)
+
+
 def _delimiter(lines: list[str]) -> str | None:
     """Most consistent of ; tab , space over the first lines (None: one column)."""
+    rows = [ln.strip() for ln in lines if ln.strip()]
+    # A semicolon or a tab never belongs to a number, so it wins over commas, which may be decimal
+    # signs ("0,004;-0,125" is two columns, not three). The same for spaces between such numbers.
+    for d in (";", "\t"):
+        counts = {ln.count(d) for ln in rows}
+        if len(counts) == 1 and min(counts, default=0) > 0:
+            return d
+    if rows and " " in rows[0] and len({ln.count(" ") for ln in rows}) == 1 \
+            and all(_COMMA_NUMBER.fullmatch(c) for ln in rows for c in ln.split(" ")):
+        return " "
     best, best_n = None, 0
     for d in (";", "\t", ",", " "):
         counts = [ln.strip().count(d) for ln in lines if ln.strip()]
@@ -110,7 +123,10 @@ def parse_signal(name: str, data: bytes, comma: str | None = None) -> pd.DataFra
     Raises ``ValueError`` with a readable message when nothing numeric is found.
     """
     if name.lower().endswith(".npy"):
-        arr = np.load(io.BytesIO(data), allow_pickle=False)
+        try:
+            arr = np.load(io.BytesIO(data), allow_pickle=False)
+        except Exception:                    # numpy's own message suggests loading the file unsafely
+            raise ValueError("this is not a numeric .npy array file") from None
         if arr.ndim == 1:
             arr = arr[:, None]
         if arr.ndim != 2 or not np.issubdtype(arr.dtype, np.number):
@@ -137,6 +153,8 @@ def parse_signal(name: str, data: bytes, comma: str | None = None) -> pd.DataFra
     header = bool(first.isna().any())
     names = [s.strip() for s in rows[0]] if header else [f"column {i + 1}" for i in range(width)]
     body = rows[1:] if header else rows
+    if not body:
+        raise ValueError("no numbers in the file")
     df = pd.DataFrame([r + [""] * (width - len(r)) for r in body]).apply(pd.to_numeric, errors="coerce")
     df.columns = (names + [f"column {i + 1}" for i in range(len(names), width)])[:width]
     keep = [c for c in df.columns if df[c].notna().mean() > 0.9]

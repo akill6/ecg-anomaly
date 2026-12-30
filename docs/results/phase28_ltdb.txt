@@ -1,0 +1,3 @@
+LTDB, first 4 h of each record, one look
+wide + masked + features           AUPRC 0.825 AUROC 0.960
+Isolation Forest                   AUPRC 0.854 AUROC 0.971

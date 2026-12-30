@@ -1,0 +1,63 @@
+Both detectors as in the app, 10 false alarms per hour (threshold from DS1).
+[..] = 95 % interval of the difference autoencoder - forest (records resampled).
+
+DS2 (22 records)
+  metric                       forest  autoenc.   difference
+  sensitivity                   0.296     0.498   +0.202  [+0.043, +0.356]
+  specificity                   0.986     0.977   -0.010  [-0.024, -0.001]
+  precision                     0.727     0.722   -0.005  [-0.123, +0.106]
+  f1                            0.421     0.590   +0.169  [+0.032, +0.274]
+  recall_S                      0.065     0.056   -0.009
+  recall_V                      0.461     0.789   +0.328
+  recall_F                      0.034     0.203   +0.169
+  TP                             1596      2688
+  FP                              599      1033
+  FN                             3797      2705
+  TN                            43550     43116
+  auroc                         0.887     0.833   -0.053  [-0.128, +0.001]
+  auprc                         0.590     0.610   +0.020  [-0.064, +0.095]
+  share_anomalous               0.109     0.109   +0.000
+  episode_sensitivity           0.702     0.826   +0.124
+  false_episodes_per_hour      13.141    18.670   +5.528
+  anomalous_beats_detected      0.990     0.990   +0.000
+
+SVDB (78 records)
+  metric                       forest  autoenc.   difference
+  sensitivity                   0.279     0.361   +0.083  [+0.026, +0.130]
+  specificity                   0.986     0.976   -0.011  [-0.017, -0.006]
+  precision                     0.738     0.670   -0.068  [-0.123, -0.019]
+  f1                            0.405     0.469   +0.065  [+0.007, +0.117]
+  recall_S                      0.120     0.150   +0.029
+  recall_V                      0.475     0.622   +0.148
+  recall_F                      0.087     0.174   +0.087
+  TP                             6166      7990
+  FP                             2191      3939
+  FN                            15943     14119
+  TN                           160028    158280
+  auroc                         0.891     0.852   -0.039  [-0.063, -0.019]
+  auprc                         0.587     0.540   -0.047  [-0.092, -0.003]
+  share_anomalous               0.120     0.120   +0.000
+  episode_sensitivity           0.544     0.669   +0.125
+  false_episodes_per_hour       6.205    10.385   +4.179
+  anomalous_beats_detected      0.998     0.998   +0.000
+
+LTDB (7 records, first 4 h)  - few records, the intervals are unreliable
+  metric                       forest  autoenc.   difference
+  sensitivity                   0.471     0.681   +0.210  [-0.376, +0.545]
+  specificity                   0.995     0.978   -0.017  [-0.033, -0.002]
+  precision                     0.943     0.832   -0.111  [-0.321, -0.006]
+  f1                            0.628     0.749   +0.121  [-0.346, +0.380]
+  recall_S                      0.022     0.172   +0.150
+  recall_V                      0.495     0.703   +0.208
+  recall_F                      0.182     0.525   +0.343
+  TP                             8281     11965
+  FP                              503      2412
+  FN                             9288      5604
+  TN                           109828    107919
+  auroc                         0.971     0.959   -0.012  [-0.062, +0.030]
+  auprc                         0.857     0.824   -0.033  [-0.254, +0.089]
+  share_anomalous               0.137     0.137   +0.000
+  episode_sensitivity           0.603     0.679   +0.077
+  false_episodes_per_hour       1.429    26.107   +24.679
+  anomalous_beats_detected      0.993     0.993   +0.000
+
