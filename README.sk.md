@@ -35,6 +35,8 @@ Učené bez anotovaných anomálií a overené na pacientoch, z ktorých sa mode
 - **Bezpečné nahrávanie:** kontroluje sa typ, veľkosť a obsah súboru; záznamy sa neukladajú.
 - **Reprodukovateľné vyhodnotenie:** nastavenia zvolené na vývojových pacientoch, záverečná databáza
   otvorená raz, skripty a výstupy sú v repozitári.
+- **Denník výskumu:** nové nápady sa posudzovali podľa vopred daných pravidiel, neúspešné sú tiež zapísané
+  ([scripts/research](scripts/research/README.md)).
 - **Testované:** viac ako 270 automatických testov, dokumentácia v angličtine a slovenčine.
 
 ## Obsah
@@ -101,41 +103,34 @@ na vývojových pacientoch. F = Isolation Forest, AE = autoenkodér.
 DS2 a SVDB sa počas vývoja pozerali viackrát. **European ST-T sa nepoužila na žiadne rozhodnutie a bola
 otvorená raz**, preto je to najčistejšie overenie.
 
-### Silné stránky autoenkodéra
+### Čo pridáva autoenkodér
 
 Učil sa len na zdravých ľuďoch, bez jedinej anotovanej anomálie:
 
-- **Nájde viac netypických epizód** než Isolation Forest pri pevnom prahu: 0,83 oproti 0,70 na DS2, 0,67
-  oproti 0,54 na SVDB, 0,68 oproti 0,60 na LTDB, rovnako (0,78) na European ST-T. Na prvých troch za cenu
-  viacerých falošných alarmov.
+- **Pri pevnom prahu nájde rovnako alebo viac netypických epizód** než Isolation Forest na všetkých štyroch
+  databázach. Kde ich nájde viac (DS2, SVDB, LTDB), dá aj viac falošných alarmov.
 - **Silný na ventrikulárnych úderoch:** na DS2 nájde 0,79 (les 0,46), na European ST-T 0,88.
-- **Vedie na nedotknutej databáze:** na European ST-T AUPRC 0,48 oproti 0,32 a vyššia senzitivita pri 5,
-  10 aj 20 falošných alarmoch za hodinu.
-
-### Pri rovnakom počte falošných alarmov
+- **Vedie na nedotknutej databáze:** na European ST-T AUPRC 0,48 oproti 0,32.
 
 ![Senzitivita pri rovnakom počte falošných alarmov](docs/img/fig_equal_alarms.png)
 
-Pri 10 falošných epizódach za hodinu nájde autoenkodér viac netypických úderov na DS2 (0,37 oproti 0,19)
-a European ST-T (0,48 oproti 0,26). Na SVDB a LTDB nie (0,35 oproti 0,39, 0,57 oproti 0,60).
-
-### Závery
-
-- Hľadanie bez anotácií funguje obzvlášť dobre pri ventrikulárnych úderoch a ukazuje, kam sa pozrieť.
-- Hlavným detektorom je Isolation Forest: vyššie AUROC na všetkých štyroch databázach a vysvetliteľné
-  príznaky.
-- Autoenkodér pridáva citlivosť: na troch zo štyroch databáz nájde viac netypických epizód.
+Pri 10 falošných epizódach za hodinu nájde viac netypických úderov na DS2 (0,37 oproti 0,19) a European
+ST-T (0,48 oproti 0,26); na SVDB a LTDB nie (0,35 oproti 0,39, 0,57 oproti 0,60). Hlavným detektorom ostáva
+Isolation Forest: vyššie AUROC na všetkých štyroch databázach a vysvetliteľné príznaky.
 
 Úplné tabuľky, ďalšie grafy, overenie sietí a porovnané alternatívy:
 [docs/experiments.sk.md](docs/experiments.sk.md).
 
 ## Snímky obrazovky
 
-**Úvodná stránka**
-![Úvodná stránka](docs/img/01_start.png)
-
 **Nálezy a EKG okolo nich**
 ![Nálezy](docs/img/03_review.png)
+
+<details>
+<summary>Ďalšie snímky: úvodná stránka, celý záznam, porovnanie, rytmus, nahratie, PDF</summary>
+
+**Úvodná stránka**
+![Úvodná stránka](docs/img/01_start.png)
 
 **Celý záznam**
 ![Celý záznam](docs/img/04_recording.png)
@@ -155,6 +150,8 @@ a European ST-T (0,48 oproti 0,26). Na SVDB a LTDB nie (0,35 oproti 0,39, 0,57 o
 **PDF správa**
 
 <img src="docs/img/09_report_summary.png" alt="Zhrnutie správy" width="400"> <img src="docs/img/10_report_ecg.png" alt="EKG v správe" width="400">
+
+</details>
 
 ## Spustenie
 
@@ -185,7 +182,7 @@ najmenej 20 s, najviac 2 h. Veľkosť súboru: 4 MB na verejnej stránke, lokál
 
 - Lepšia detekcia supraventrikulárnych úderov pomocou analýzy vlny P.
 - Prah alarmu prispôsobený každému záznamu.
-- Kontrola kvality signálu a autoenkodéry trénované na väčšom počte zdravých ľudí.
+- Kontrola kvality signálu pred analýzou.
 - Vyhodnotenie na súčasných holterovských a nositeľných záznamoch s kardiológom.
 
 ## Súkromie
@@ -198,7 +195,7 @@ analyzuje ho v pamäti a neukladá: nahrávajte len anonymizované záznamy.
 ```
 src/ecg_anomaly/     knižnica: preprocessing, beats, features, stream, deep, demo, web (API a stránka)
 scripts/             app.py, nástroje na zostavenie a nasadenie
-scripts/research/    experimenty za každým číslom v docs/experiments.sk.md
+scripts/research/    experimenty, prehľad je v README
 models/              natrénované detektory
 demo_data/           päť ukážkových záznamov
 docs/                dokumentácia, grafy, súbory s výsledkami

@@ -148,3 +148,27 @@ More people reduce the reconstruction error on new people (the wide network had 
 DS1 AUPRC did not rise with it. A probable reason, not tested separately: the score divides each
 waveform error by the median of the previous 300 beats of the same recording, which removes much of the
 person's own error level.
+
+### More healthy people (`scripts/research/phase34_more_healthy.py`)
+
+The same three networks were trained again with 24 healthy people of the Fantasia database added (38
+training people instead of 14). The rule was fixed before the run: replace the model only if DS1 AUPRC
+rises by at least 0.01 and not fewer episodes are found.
+
+Held-out error / training error (1 = no gap):
+
+| Network | NSRDB held out: old, new | Fantasia test (8 people): old, new |
+|---|---|---|
+| Wide | 3.81, 3.26 | 6.90, 2.67 |
+| Masked | 2.91, 3.01 | 7.05, 5.12 |
+| Features | 1.20, 1.06 | 1.33, 1.12 |
+
+| DS1 | AUPRC | AUROC | Episodes found | False episodes per hour |
+|---|---|---|---|---|
+| App model | 0.735 | 0.942 | 0.732 | 10.0 |
+| With Fantasia | 0.728 | 0.929 | 0.686 | 9.0 |
+
+AUPRC changed by -0.007 (95% interval over records -0.041 to +0.017), so the app model was kept. The gap
+shrank mostly on Fantasia, where the comparison favours the new model because it learned from the same
+database. On the NSRDB people it changed little. More healthy people did not improve detection here.
+Full output: [results/phase34.txt](results/phase34.txt).

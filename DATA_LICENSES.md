@@ -14,6 +14,7 @@ Reuse requires attribution. / Všetky databázy sú z PhysioNet pod ODC-By 1.0; 
 | MIT-BIH Long-Term ECG | one-shot check | https://physionet.org/content/ltdb/1.0.0/ |
 | MIT-BIH Atrial Fibrillation | irregular rhythm check, demo 04015 | https://physionet.org/content/afdb/1.0.0/ |
 | MIT-BIH Normal Sinus Rhythm | healthy check, demo 16265 | https://physionet.org/content/nsrdb/1.0.0/ |
+| Fantasia | experiment with more healthy people / pokus s viac zdravými osobami | https://physionet.org/content/fantasia/1.0.0/ |
 | European ST-T | final evaluation / záverečné overenie | https://physionet.org/content/edb/1.0.0/ |
 | MIT-BIH Noise Stress Test | signal-quality experiments | https://physionet.org/content/nstdb/1.0.0/ |
 | PhysioNet/CinC Challenge 2017 | signal-quality experiments | https://physionet.org/content/challenge-2017/1.0.0/ |

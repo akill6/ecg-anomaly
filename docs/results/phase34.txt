@@ -1,0 +1,20 @@
+phase34: more healthy people
+training people: old 14, new 38
+Fantasia test people: f1y05 f2y10 f1y07 f1y03 f2o02 f2o07 f1o05 f1o08
+
+held-out error / training error (1 = no gap)
+        net           train    NSRDB  ratio  Fantasia  ratio
+old     wide         0.0222   0.0845   3.81    0.1529   6.90
+old     masked       0.0440   0.1279   2.91    0.3101   7.05
+old     features     0.0706   0.0844   1.20    0.0940   1.33
+new     wide         0.0310   0.1011   3.26    0.0827   2.67
+new     masked       0.0375   0.1132   3.01    0.1920   5.12
+new     features     0.0792   0.0842   1.06    0.0884   1.12
+
+DS1 (episodes found at about 10 false alarm episodes per hour)
+           AUPRC   AUROC   found  false/h
+old        0.735   0.942   0.732     10.0
+new        0.728   0.929   0.686      9.0
+
+AUPRC new - old: -0.007  (95% interval over records -0.041 .. +0.017)
+rule: AUPRC +0.01 or more and not fewer episodes -> KEEP THE OLD MODEL

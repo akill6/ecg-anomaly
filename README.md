@@ -35,6 +35,8 @@ Learned without labelled anomalies and checked on patients the models did not le
 - **Safe uploads:** file type, size and content are checked; recordings are not stored.
 - **Reproducible evaluation:** settings chosen on development patients, a final database opened once,
   scripts and raw outputs in the repository.
+- **Research log:** new ideas judged by rules fixed in advance, unsuccessful ones kept too
+  ([scripts/research](scripts/research/README.md)).
 - **Tested:** more than 270 automated tests, documentation in English and Slovak.
 
 ## Contents
@@ -99,40 +101,34 @@ development patients. F = Isolation Forest, AE = autoencoder.
 DS2 and SVDB were looked at several times during development. **European ST-T was never used for any
 choice and was opened once**, so it is the cleanest check.
 
-### Autoencoder highlights
+### What the autoencoder adds
 
-Learned only from healthy people, without a single labelled anomaly:
+It learned only from healthy people, without a single labelled anomaly:
 
-- **Finds more atypical episodes** than the Isolation Forest at the fixed threshold: 0.83 against 0.70 on
-  DS2, 0.67 against 0.54 on SVDB, 0.68 against 0.60 on LTDB, equal (0.78) on European ST-T. On the first
-  three this comes with more false alarms.
+- **Finds as many or more atypical episodes** than the Isolation Forest at the fixed threshold on all four
+  databases. Where it finds more (DS2, SVDB, LTDB), it also raises more false alarms.
 - **Strong on ventricular beats:** 0.79 found on DS2 (forest 0.46), 0.88 on European ST-T.
-- **Ahead on the untouched database:** on European ST-T, AUPRC 0.48 against 0.32, and higher sensitivity
-  at 5, 10 and 20 false alarms per hour.
-
-### At the same number of false alarms
+- **Ahead on the untouched database:** on European ST-T, AUPRC 0.48 against 0.32.
 
 ![Sensitivity at equal false-alarm rates](docs/img/fig_equal_alarms.png)
 
-At 10 false episodes per hour the autoencoder finds more atypical beats on DS2 (0.37 against 0.19) and
-European ST-T (0.48 against 0.26). On SVDB and LTDB it does not (0.35 against 0.39, 0.57 against 0.60).
-
-### Conclusions
-
-- Label-free search works especially well for ventricular beats and shows a reader where to look.
-- The Isolation Forest is the main detector: higher AUROC on all four databases and explainable features.
-- The autoencoder adds sensitivity: it finds more atypical episodes on three of the four databases.
+At 10 false episodes per hour it finds more atypical beats on DS2 (0.37 against 0.19) and European ST-T
+(0.48 against 0.26); on SVDB and LTDB it does not (0.35 against 0.39, 0.57 against 0.60). The Isolation
+Forest stays the main detector: higher AUROC on all four databases and explainable features.
 
 Full tables, further figures, validation of the networks and the alternatives that were compared:
 [docs/experiments.md](docs/experiments.md).
 
 ## Screenshots
 
-**Start page**
-![Start page](docs/img/01_start.png)
-
 **Findings and the ECG around them**
 ![Findings](docs/img/03_review.png)
+
+<details>
+<summary>More screenshots: start page, recording overview, comparison, rhythm, upload, PDF</summary>
+
+**Start page**
+![Start page](docs/img/01_start.png)
 
 **Whole recording**
 ![Whole recording](docs/img/04_recording.png)
@@ -152,6 +148,8 @@ Full tables, further figures, validation of the networks and the alternatives th
 **PDF report**
 
 <img src="docs/img/09_report_summary.png" alt="Report summary" width="400"> <img src="docs/img/10_report_ecg.png" alt="Report ECG" width="400">
+
+</details>
 
 ## Run it
 
@@ -182,7 +180,7 @@ at most 2 h. File size: 4 MB on the public site, 30 MB locally by default.
 
 - Better detection of supraventricular beats with P-wave analysis.
 - An alarm threshold that adapts to each recording.
-- A signal quality check and autoencoders trained on more healthy people.
+- A signal quality check before the analysis.
 - Evaluation on current Holter and wearable recordings with a cardiologist.
 
 ## Privacy
@@ -195,7 +193,7 @@ analyses it in memory and does not store it: upload only anonymised recordings.
 ```
 src/ecg_anomaly/     library: preprocessing, beats, features, stream, deep, demo, web (API and page)
 scripts/             app.py, build and deploy tools
-scripts/research/    experiments behind every number in docs/experiments.md
+scripts/research/    experiments, indexed in its README
 models/              fitted detectors
 demo_data/           five demo recordings
 docs/                documentation, figures, result files

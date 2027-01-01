@@ -146,3 +146,27 @@ Tréning na menšom počte osôb (odložený fold 1; po jednom behu):
 Viac osôb znižuje rekonštrukčnú chybu na nových ľuďoch (široká sieť sa ešte neustálila), ale DS1 AUPRC
 s tým nerástlo. Pravdepodobný dôvod, samostatne neoverený: skóre delí chybu krivky mediánom 300
 predošlých úderov toho istého záznamu, čím odstráni veľkú časť osobnej úrovne chyby.
+
+### Viac zdravých osôb (`scripts/research/phase34_more_healthy.py`)
+
+Tie isté tri siete sa natrénovali znova s 24 zdravými osobami z databázy Fantasia navyše (38 osôb v
+tréningu namiesto 14). Pravidlo bolo určené pred behom: model sa vymení, len ak DS1 AUPRC stúpne aspoň o
+0,01 a nenájde sa menej epizód.
+
+Chyba na odložených osobách / trénovacia chyba (1 = bez rozdielu):
+
+| Sieť | Odložení NSRDB: starý, nový | Test Fantasia (8 osôb): starý, nový |
+|---|---|---|
+| Široká | 3,81, 3,26 | 6,90, 2,67 |
+| Maskovaná | 2,91, 3,01 | 7,05, 5,12 |
+| Príznaková | 1,20, 1,06 | 1,33, 1,12 |
+
+| DS1 | AUPRC | AUROC | Nájdené epizódy | Falošné epizódy za hodinu |
+|---|---|---|---|---|
+| Model v aplikácii | 0,735 | 0,942 | 0,732 | 10,0 |
+| S Fantasiou | 0,728 | 0,929 | 0,686 | 9,0 |
+
+AUPRC sa zmenilo o -0,007 (95 % interval cez záznamy -0,041 až +0,017), preto ostal model z aplikácie.
+Rozdiel sa zmenšil najmä na Fantasii, kde porovnanie zvýhodňuje nový model, lebo sa učil z tej istej
+databázy. Na osobách z NSRDB sa zmenil málo. Viac zdravých osôb tu detekciu nezlepšilo.
+Celý výstup: [results/phase34.txt](results/phase34.txt).
